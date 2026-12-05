@@ -1,0 +1,253 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { Download, Mail, MessageSquare, Share2, CheckCircle2, ExternalLink, Loader2 } from "lucide-react";
+import { useCustomer, useEstimate, useStore } from "@/lib/store";
+import { estimateTotals, money } from "@/lib/calc";
+import { blobToBase64, makeEstimatePdf, pdfFileName } from "@/lib/pdf/make";
+import type { PdfDetail } from "@/lib/pdf/EstimatePDF";
+import { Button, Field, Group, NavBar, TextArea } from "@/components/ui";
+
+type Toast = { kind: "ok" | "err"; text: string } | null;
+
+export default function SendPage() {
+  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const est = useEstimate(id);
+  const customer = useCustomer(est?.customerId);
+  const settings = useStore((s) => s.settings);
+  const logEvent = useStore((s) => s.logEvent);
+
+  const [detail, setDetail] = useState<PdfDetail>("full");
+  const [blob, setBlob] = useState<Blob | null>(null);
+  const [url, setUrl] = useState<string>("");
+  const [builtFor, setBuiltFor] = useState<PdfDetail | null>(null);
+  const building = builtFor !== detail;
+  const [to, setTo] = useState(customer?.email ?? "");
+  const [phone, setPhone] = useState(customer?.phone ?? "");
+  const firstName = (customer?.name ?? "").split(" ")[0] || "there";
+  const [message, setMessage] = useState(
+    `Hi ${firstName},\n\nThank you for having us out. Your estimate from ${settings.companyName} is attached. Take a look and let us know if you have any questions — we're happy to walk through it with you.\n\nThank you,\n${settings.companyName}${settings.phone ? `\n${settings.phone}` : ""}`,
+  );
+  const [sending, setSending] = useState(false);
+  const [toast, setToast] = useState<Toast>(null);
+
+  // Build the PDF whenever the detail level changes; edits happen on the estimate screen.
+  useEffect(() => {
+    if (!est) return;
+    let cancelled = false;
+    makeEstimatePdf(est, customer, settings, detail)
+      .then((b) => {
+        if (cancelled) return;
+        setBlob(b);
+        setUrl((old) => {
+          if (old) URL.revokeObjectURL(old);
+          return URL.createObjectURL(b);
+        });
+      })
+      .catch((e) => {
+        console.error(e);
+        if (!cancelled) setToast({ kind: "err", text: "Could not build the PDF. Check the logo image in Settings." });
+      })
+      .finally(() => {
+        if (!cancelled) setBuiltFor(detail);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detail]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  if (!est) return null;
+  const totals = estimateTotals(est, settings);
+  const filename = pdfFileName(est, customer);
+  const file = () => (blob ? new File([blob], filename, { type: "application/pdf" }) : null);
+
+  const download = () => {
+    if (!url) return;
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    logEvent(est.id, { kind: "download" });
+  };
+
+  const sendEmail = async () => {
+    if (!blob) return;
+    setSending(true);
+    try {
+      const html = `<div style="font-family:-apple-system,Segoe UI,Arial,sans-serif;font-size:15px;line-height:1.5;color:#1c1c1e">${message
+        .split("\n")
+        .map((l) => (l ? l.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!) : "&nbsp;"))
+        .join("<br>")}<p style="margin-top:20px;color:#6c6c70;font-size:13px">Estimate #${est.number} · Total ${money(totals.total)}</p></div>`;
+      const res = await fetch("/api/send-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(settings.sendKey ? { "x-app-key": settings.sendKey } : {}) },
+        body: JSON.stringify({
+          to,
+          subject: `Your estimate from ${settings.companyName} (#${est.number})`,
+          html,
+          text: message,
+          filename,
+          pdfBase64: await blobToBase64(blob),
+          replyTo: settings.email || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        logEvent(est.id, { kind: "email", to });
+        setToast({ kind: "ok", text: `Emailed to ${to}` });
+      } else if (data.code === "not_configured") {
+        // Fallback: share the PDF through the device (Mail, Messages, etc.)
+        setToast({ kind: "err", text: "Email isn't set up on the server yet. Use Share to send it from this tablet." });
+      } else {
+        setToast({ kind: "err", text: data.error ?? "Email failed. Try again." });
+      }
+    } catch {
+      setToast({ kind: "err", text: "No connection. Try again when you have signal, or use Share." });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const share = async (kind: "text" | "share") => {
+    const f = file();
+    const text = kind === "text" ? `Hi ${firstName}, here is your estimate from ${settings.companyName}. Total ${money(totals.total)}. Any questions, just reply!` : message;
+    if (f && navigator.canShare?.({ files: [f] })) {
+      try {
+        await navigator.share({ files: [f], title: `Estimate #${est.number}`, text });
+        logEvent(est.id, { kind, to: kind === "text" ? phone : undefined });
+        setToast({ kind: "ok", text: "Shared" });
+      } catch {
+        /* user cancelled */
+      }
+      return;
+    }
+    if (kind === "text" && phone) {
+      // No file sharing on this device: open Messages with the note, and download the PDF to attach.
+      download();
+      const isApple = /iPad|iPhone|Macintosh/.test(navigator.userAgent);
+      window.location.assign(`sms:${phone.replace(/[^\d+]/g, "")}${isApple ? "&" : "?"}body=${encodeURIComponent(text)}`);
+      logEvent(est.id, { kind: "text", to: phone });
+      return;
+    }
+    download();
+    setToast({ kind: "err", text: "Sharing isn't available here, so the PDF was downloaded instead." });
+  };
+
+  const done = est.events.length > 0;
+
+  return (
+    <main className="min-h-dvh pb-16">
+      <NavBar title="Review & Send" back={`/estimates/${est.id}`} backLabel="Estimate" />
+
+      <div className="lg:grid lg:grid-cols-[1fr_420px] lg:gap-2">
+        {/* Preview */}
+        <div className="px-4 pt-4 md:px-8 lg:pr-2">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div className="flex rounded-xl bg-[#e3e3e8] p-0.5" role="tablist" aria-label="PDF detail">
+              {(
+                [
+                  ["full", "Itemized"],
+                  ["summary", "No unit prices"],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  onClick={() => setDetail(k)}
+                  aria-selected={detail === k}
+                  role="tab"
+                  className={`rounded-[10px] px-3 py-1.5 text-[14px] font-semibold ${detail === k ? "bg-card shadow-sm" : "text-label-2"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {url && (
+              <a href={url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[15px] text-blue">
+                Open <ExternalLink size={15} />
+              </a>
+            )}
+          </div>
+          <div className="relative overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-sep">
+            {building && (
+              <div className="absolute inset-0 z-10 grid place-items-center bg-card/80">
+                <Loader2 className="animate-spin text-label-3" size={32} />
+              </div>
+            )}
+            {url ? <iframe src={url} title="Estimate PDF" className="h-[60dvh] w-full lg:h-[calc(100dvh-9rem)]" /> : <div className="h-[60dvh]" />}
+          </div>
+        </div>
+
+        {/* Send panel */}
+        <div className="pt-4">
+          <div className="mx-4 mb-4 rounded-2xl bg-card p-4 md:mx-8 lg:mx-4">
+            <div className="text-[13px] text-label-2">Estimate #{est.number} for {customer?.name}</div>
+            <div className="text-[30px] font-bold tracking-tight tabular-nums">{money(totals.total)}</div>
+            {settings.depositPct > 0 && <div className="text-[14px] text-label-2">Deposit {money(totals.deposit)}</div>}
+          </div>
+
+          <Group title="Email" className="lg:mx-4!">
+            <Field label="To" type="email" inputMode="email" value={to} onChange={setTo} placeholder="customer@email.com" />
+            <TextArea value={message} onChange={setMessage} rows={6} />
+          </Group>
+          <div className="mx-4 mb-6 md:mx-8 lg:mx-4">
+            <Button className="w-full" onClick={sendEmail} disabled={!blob || sending || !to}>
+              {sending ? <Loader2 className="animate-spin" size={20} /> : <Mail size={20} />} Email PDF
+            </Button>
+          </div>
+
+          <Group title="Text" className="lg:mx-4!" footer="Opens the share sheet. Pick Messages and the PDF is attached.">
+            <Field label="Mobile" type="tel" inputMode="tel" value={phone} onChange={setPhone} placeholder="(555) 555-5555" />
+          </Group>
+          <div className="mx-4 mb-6 grid grid-cols-3 gap-2 md:mx-8 lg:mx-4">
+            <Button variant="secondary" onClick={() => share("text")} disabled={!blob}>
+              <MessageSquare size={19} /> Text
+            </Button>
+            <Button variant="secondary" onClick={() => share("share")} disabled={!blob}>
+              <Share2 size={19} /> Share
+            </Button>
+            <Button variant="secondary" onClick={download} disabled={!blob}>
+              <Download size={19} /> Save
+            </Button>
+          </div>
+
+          {done && (
+            <Group title="History" className="lg:mx-4!">
+              {[...est.events].reverse().map((ev, i) => (
+                <div key={i} className="flex items-center gap-3 border-b border-sep px-4 py-2.5 text-[15px] last:border-0">
+                  <CheckCircle2 size={18} className="text-green" />
+                  <span className="flex-1 capitalize">
+                    {ev.kind === "text" ? "Text opened" : ev.kind}
+                    {ev.to ? ` · ${ev.to}` : ""}
+                  </span>
+                  <span className="text-[13px] text-label-2">{new Date(ev.at).toLocaleString()}</span>
+                </div>
+              ))}
+            </Group>
+          )}
+          <div className="mx-4 md:mx-8 lg:mx-4">
+            <Button variant="plain" className="w-full" onClick={() => router.push(`/estimates/${est.id}`)}>
+              Back to editing
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {toast && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4" role="status">
+          <div className={`animate-fade rounded-full px-5 py-3 text-[15px] font-semibold text-white shadow-xl ${toast.kind === "ok" ? "bg-[#248a3d]" : "bg-[#1c1c1e]"}`}>
+            {toast.text}
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

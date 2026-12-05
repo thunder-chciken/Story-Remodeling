@@ -1,0 +1,116 @@
+export type Unit = "each" | "sq ft" | "lin ft" | "hour" | "day" | "room" | "job" | "allowance";
+
+export const UNITS: Unit[] = ["each", "sq ft", "lin ft", "hour", "day", "room", "job", "allowance"];
+
+export const TRADES = [
+  "Demolition",
+  "Framing & Carpentry",
+  "Plumbing",
+  "Electrical",
+  "HVAC",
+  "Insulation & Drywall",
+  "Tile",
+  "Flooring",
+  "Cabinets & Countertops",
+  "Fixtures & Hardware",
+  "Doors, Trim & Windows",
+  "Painting",
+  "Exterior",
+  "Cleanup & Disposal",
+  "Permits & Fees",
+  "Other",
+] as const;
+
+export type Trade = (typeof TRADES)[number];
+
+/** One priced item in the master price book. unitPrice is the customer price per unit. */
+export interface PriceItem {
+  id: string;
+  trade: Trade;
+  name: string;
+  unit: Unit;
+  unitPrice: number;
+  taxable: boolean;
+  active: boolean;
+}
+
+/** A section type the estimator can add, e.g. "Bathroom Remodel". */
+export interface SectionTemplate {
+  id: string;
+  name: string;
+  icon: string; // lucide icon name
+  itemIds: string[]; // price items shown by default, grouped by trade in the UI
+}
+
+/** A line on an estimate. Price, name and unit are copied (snapshotted) from the price book when added. */
+export interface Line {
+  id: string;
+  priceItemId?: string;
+  trade: Trade;
+  name: string;
+  unit: Unit;
+  unitPrice: number;
+  taxable: boolean;
+  qty: number;
+}
+
+export interface Section {
+  id: string;
+  templateId?: string;
+  name: string;
+  notes: string;
+  lines: Line[];
+  notNeeded: Trade[]; // trades the estimator marked "not needed"
+}
+
+export type EstimateStatus = "draft" | "sent" | "approved" | "declined";
+
+export interface SendEvent {
+  at: string;
+  kind: "email" | "text" | "download" | "share";
+  to?: string;
+}
+
+export interface Estimate {
+  id: string;
+  number: number;
+  customerId: string;
+  jobAddress: string;
+  title: string;
+  status: EstimateStatus;
+  sections: Section[];
+  notes: string;
+  discount: number; // flat dollar discount
+  createdAt: string;
+  updatedAt: string;
+  events: SendEvent[];
+}
+
+export interface Customer {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  address: string;
+  notes: string;
+  createdAt: string;
+}
+
+export interface Settings {
+  companyName: string;
+  tagline: string;
+  phone: string;
+  email: string;
+  address: string;
+  website: string;
+  license: string;
+  logoDataUrl: string;
+  brandColor: string;
+  taxRatePct: number; // applied to taxable lines
+  depositPct: number;
+  validDays: number;
+  terms: string;
+  nextNumber: number;
+  samplePrices: boolean; // true until the owner imports the real price list
+  sendKey: string; // optional device key matching APP_SEND_KEY on the server
+}

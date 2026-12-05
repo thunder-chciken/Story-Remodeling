@@ -1,0 +1,26 @@
+"use client";
+
+import { createElement } from "react";
+import type { Customer, Estimate, Settings } from "../types";
+import type { PdfDetail } from "./EstimatePDF";
+
+/** Builds the estimate PDF in the browser. Loaded on demand so the main app stays light. */
+export async function makeEstimatePdf(est: Estimate, customer: Customer | undefined, settings: Settings, detail: PdfDetail): Promise<Blob> {
+  const [{ pdf }, { EstimatePDF }] = await Promise.all([import("@react-pdf/renderer"), import("./EstimatePDF")]);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const doc = createElement(EstimatePDF, { est, customer, settings, detail }) as any;
+  return pdf(doc).toBlob();
+}
+
+export function pdfFileName(est: Estimate, customer?: Customer) {
+  const name = (customer?.name ?? "Customer").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "");
+  return `Story-Remodeling-Estimate-${est.number}-${name}.pdf`;
+}
+
+export async function blobToBase64(b: Blob): Promise<string> {
+  const buf = new Uint8Array(await b.arrayBuffer());
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < buf.length; i += chunk) bin += String.fromCharCode(...buf.subarray(i, i + chunk));
+  return btoa(bin);
+}

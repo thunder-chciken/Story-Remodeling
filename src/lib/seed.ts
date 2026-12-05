@@ -1,0 +1,222 @@
+import type { PriceItem, SectionTemplate, Settings, Trade, Unit } from "./types";
+
+/**
+ * SAMPLE price book. These prices are placeholders so the app works out of the box.
+ * Story Remodeling's real price list replaces them via Price Book > Import.
+ */
+type Row = [id: string, trade: Trade, name: string, unit: Unit, price: number, taxable?: boolean];
+
+const rows: Row[] = [
+  // Demolition
+  ["demo-bath", "Demolition", "Bathroom demo (full gut)", "job", 1800],
+  ["demo-kitchen", "Demolition", "Kitchen demo (full gut)", "job", 2800],
+  ["demo-tile", "Demolition", "Remove existing tile", "sq ft", 4.5],
+  ["demo-floor", "Demolition", "Remove existing flooring", "sq ft", 2.25],
+  ["demo-drywall", "Demolition", "Remove drywall", "sq ft", 1.75],
+  ["demo-cabinets", "Demolition", "Remove cabinets", "lin ft", 25],
+  ["demo-tub", "Demolition", "Remove tub or shower", "each", 450],
+  // Framing
+  ["frame-wall", "Framing & Carpentry", "Frame new wall", "lin ft", 55],
+  ["frame-niche", "Framing & Carpentry", "Shower niche", "each", 325],
+  ["frame-blocking", "Framing & Carpentry", "Blocking for grab bars / fixtures", "each", 85],
+  ["frame-subfloor", "Framing & Carpentry", "Subfloor repair", "sq ft", 8],
+  ["carp-hourly", "Framing & Carpentry", "Carpentry labor", "hour", 75],
+  // Plumbing
+  ["plumb-roughin-bath", "Plumbing", "Bathroom plumbing rough-in", "job", 2400],
+  ["plumb-roughin-kitchen", "Plumbing", "Kitchen plumbing rough-in", "job", 1600],
+  ["plumb-valve", "Plumbing", "Shower valve install", "each", 450],
+  ["plumb-toilet", "Plumbing", "Install toilet", "each", 275],
+  ["plumb-vanity", "Plumbing", "Install vanity sink & faucet", "each", 325],
+  ["plumb-tub", "Plumbing", "Install bathtub", "each", 650],
+  ["plumb-sink", "Plumbing", "Install kitchen sink & faucet", "each", 375],
+  ["plumb-dishwasher", "Plumbing", "Install dishwasher", "each", 225],
+  ["plumb-drain", "Plumbing", "Linear / shower drain", "each", 375],
+  ["plumb-relocate", "Plumbing", "Relocate drain or supply", "each", 650],
+  // Electrical
+  ["elec-outlet", "Electrical", "Add GFCI outlet", "each", 185],
+  ["elec-switch", "Electrical", "Add switch", "each", 145],
+  ["elec-can", "Electrical", "Recessed light", "each", 195],
+  ["elec-fixture", "Electrical", "Install light fixture", "each", 125],
+  ["elec-fan", "Electrical", "Bath exhaust fan", "each", 425],
+  ["elec-circuit", "Electrical", "New 20A circuit", "each", 450],
+  ["elec-undercab", "Electrical", "Under-cabinet lighting", "lin ft", 35],
+  ["elec-heat", "Electrical", "Heated floor system", "sq ft", 22],
+  // HVAC
+  ["hvac-vent", "HVAC", "Relocate / add vent", "each", 325],
+  ["hvac-hood", "HVAC", "Range hood ducting", "each", 550],
+  // Drywall
+  ["dw-hang", "Insulation & Drywall", "Hang & finish drywall", "sq ft", 3.75],
+  ["dw-cement", "Insulation & Drywall", "Cement backer board", "sq ft", 5],
+  ["dw-waterproof", "Insulation & Drywall", "Waterproofing membrane", "sq ft", 4],
+  ["dw-insulation", "Insulation & Drywall", "Insulation", "sq ft", 1.85],
+  ["dw-patch", "Insulation & Drywall", "Drywall patch", "each", 175],
+  // Tile
+  ["tile-shower-wall", "Tile", "Shower wall tile (labor)", "sq ft", 14],
+  ["tile-floor", "Tile", "Floor tile (labor)", "sq ft", 9],
+  ["tile-backsplash", "Tile", "Backsplash tile (labor)", "sq ft", 16],
+  ["tile-pan", "Tile", "Shower pan / mud bed", "each", 950],
+  ["tile-material", "Tile", "Tile material allowance", "sq ft", 6, true],
+  ["tile-grout", "Tile", "Grout & sealing", "sq ft", 1.5],
+  // Flooring
+  ["floor-lvp", "Flooring", "Luxury vinyl plank (installed)", "sq ft", 6.5, true],
+  ["floor-hardwood", "Flooring", "Hardwood (installed)", "sq ft", 12, true],
+  ["floor-carpet", "Flooring", "Carpet & pad (installed)", "sq ft", 5, true],
+  ["floor-underlay", "Flooring", "Underlayment", "sq ft", 1.25, true],
+  ["floor-transition", "Flooring", "Transition strip", "each", 45],
+  ["floor-baseboard", "Flooring", "Baseboard install", "lin ft", 6.5],
+  // Cabinets & Countertops
+  ["cab-base", "Cabinets & Countertops", "Base cabinets (installed)", "lin ft", 325, true],
+  ["cab-upper", "Cabinets & Countertops", "Upper cabinets (installed)", "lin ft", 275, true],
+  ["cab-vanity", "Cabinets & Countertops", "Vanity cabinet (installed)", "each", 950, true],
+  ["cab-hardware", "Cabinets & Countertops", "Cabinet hardware", "each", 12, true],
+  ["ctop-quartz", "Cabinets & Countertops", "Quartz countertop", "sq ft", 85, true],
+  ["ctop-granite", "Cabinets & Countertops", "Granite countertop", "sq ft", 70, true],
+  ["ctop-laminate", "Cabinets & Countertops", "Laminate countertop", "lin ft", 45, true],
+  // Fixtures
+  ["fix-toilet", "Fixtures & Hardware", "Toilet (allowance)", "allowance", 350, true],
+  ["fix-vanity-top", "Fixtures & Hardware", "Vanity top & sink (allowance)", "allowance", 450, true],
+  ["fix-faucet", "Fixtures & Hardware", "Faucet (allowance)", "allowance", 250, true],
+  ["fix-shower-trim", "Fixtures & Hardware", "Shower trim kit (allowance)", "allowance", 400, true],
+  ["fix-glass", "Fixtures & Hardware", "Frameless glass shower door", "each", 1650, true],
+  ["fix-tub", "Fixtures & Hardware", "Bathtub (allowance)", "allowance", 900, true],
+  ["fix-mirror", "Fixtures & Hardware", "Mirror / medicine cabinet", "each", 275, true],
+  ["fix-accessories", "Fixtures & Hardware", "Bath accessories set", "each", 225, true],
+  ["fix-grabbar", "Fixtures & Hardware", "Grab bar", "each", 125, true],
+  ["fix-appliance", "Fixtures & Hardware", "Appliance install", "each", 175],
+  // Doors, trim, windows
+  ["door-interior", "Doors, Trim & Windows", "Interior door (installed)", "each", 425, true],
+  ["door-pocket", "Doors, Trim & Windows", "Pocket door (installed)", "each", 950, true],
+  ["trim-casing", "Doors, Trim & Windows", "Door / window casing", "lin ft", 7],
+  ["trim-crown", "Doors, Trim & Windows", "Crown molding", "lin ft", 11],
+  ["window-replace", "Doors, Trim & Windows", "Replace window", "each", 750, true],
+  // Painting (interior)
+  ["paint-walls", "Painting", "Paint walls (2 coats)", "sq ft", 1.6],
+  ["paint-ceiling", "Painting", "Paint ceiling", "sq ft", 1.3],
+  ["paint-trim", "Painting", "Paint trim & baseboard", "lin ft", 1.75],
+  ["paint-door", "Painting", "Paint door (both sides)", "each", 95],
+  ["paint-cabinets", "Painting", "Paint cabinets", "lin ft", 85],
+  ["paint-room", "Painting", "Paint room (walls only, avg)", "room", 450],
+  ["paint-prep", "Painting", "Surface prep & patching", "hour", 55],
+  ["paint-primer", "Painting", "Prime (stain block / new drywall)", "sq ft", 0.65],
+  // Exterior
+  ["ext-body", "Exterior", "Paint siding / body", "sq ft", 2.25],
+  ["ext-trim", "Exterior", "Paint exterior trim & fascia", "lin ft", 3.5],
+  ["ext-door", "Exterior", "Paint exterior door", "each", 175],
+  ["ext-shutters", "Exterior", "Paint shutters (pair)", "each", 120],
+  ["ext-powerwash", "Exterior", "Pressure wash", "sq ft", 0.3],
+  ["ext-caulk", "Exterior", "Caulk & seal", "hour", 55],
+  ["ext-wood", "Exterior", "Wood rot repair", "lin ft", 18],
+  ["ext-deck", "Exterior", "Stain deck", "sq ft", 2.5],
+  ["ext-fence", "Exterior", "Stain / paint fence", "lin ft", 6],
+  // Cleanup
+  ["clean-dumpster", "Cleanup & Disposal", "Dumpster", "each", 650],
+  ["clean-haul", "Cleanup & Disposal", "Debris haul-off", "job", 350],
+  ["clean-final", "Cleanup & Disposal", "Final clean", "job", 250],
+  ["clean-protect", "Cleanup & Disposal", "Floor & furniture protection", "job", 150],
+  // Permits
+  ["permit-building", "Permits & Fees", "Building permit", "allowance", 350],
+  ["permit-trade", "Permits & Fees", "Trade permit (plumbing/electric)", "allowance", 150],
+  ["fee-design", "Permits & Fees", "Design / selections meeting", "hour", 85],
+];
+
+export const SEED_PRICE_ITEMS: PriceItem[] = rows.map(([id, trade, name, unit, unitPrice, taxable]) => ({
+  id,
+  trade,
+  name,
+  unit,
+  unitPrice,
+  taxable: !!taxable,
+  active: true,
+}));
+
+const byTrade = (...trades: Trade[]) => SEED_PRICE_ITEMS.filter((i) => trades.includes(i.trade)).map((i) => i.id);
+
+export const SEED_TEMPLATES: SectionTemplate[] = [
+  {
+    id: "bathroom",
+    name: "Bathroom Remodel",
+    icon: "Bath",
+    itemIds: [
+      "demo-bath", "demo-tile", "demo-tub", "frame-niche", "frame-blocking", "frame-subfloor",
+      "plumb-roughin-bath", "plumb-valve", "plumb-toilet", "plumb-vanity", "plumb-tub", "plumb-drain", "plumb-relocate",
+      "elec-outlet", "elec-switch", "elec-can", "elec-fixture", "elec-fan", "elec-heat",
+      "dw-hang", "dw-cement", "dw-waterproof",
+      "tile-shower-wall", "tile-floor", "tile-pan", "tile-material", "tile-grout",
+      "floor-lvp", "floor-baseboard",
+      "cab-vanity", "cab-hardware",
+      "fix-toilet", "fix-vanity-top", "fix-faucet", "fix-shower-trim", "fix-glass", "fix-tub", "fix-mirror", "fix-accessories", "fix-grabbar",
+      "door-interior", "trim-casing",
+      "paint-walls", "paint-ceiling", "paint-trim", "paint-door",
+      "clean-dumpster", "clean-haul", "clean-final",
+      "permit-building", "permit-trade",
+    ],
+  },
+  {
+    id: "kitchen",
+    name: "Kitchen Remodel",
+    icon: "CookingPot",
+    itemIds: [
+      "demo-kitchen", "demo-floor", "demo-cabinets", "demo-drywall", "frame-wall", "frame-subfloor",
+      "plumb-roughin-kitchen", "plumb-sink", "plumb-dishwasher", "plumb-relocate",
+      "elec-outlet", "elec-switch", "elec-can", "elec-fixture", "elec-circuit", "elec-undercab",
+      "hvac-hood", "hvac-vent",
+      "dw-hang", "dw-patch",
+      "tile-backsplash", "tile-material",
+      "floor-lvp", "floor-hardwood", "floor-underlay", "floor-transition", "floor-baseboard",
+      "cab-base", "cab-upper", "cab-hardware", "ctop-quartz", "ctop-granite", "ctop-laminate",
+      "fix-faucet", "fix-appliance",
+      "trim-casing", "trim-crown", "window-replace",
+      "paint-walls", "paint-ceiling", "paint-trim",
+      "clean-dumpster", "clean-haul", "clean-final",
+      "permit-building", "permit-trade", "fee-design",
+    ],
+  },
+  {
+    id: "interior-paint",
+    name: "Interior Painting",
+    icon: "PaintRoller",
+    itemIds: [...byTrade("Painting"), "dw-patch", "trim-casing", "clean-protect", "clean-final"],
+  },
+  {
+    id: "exterior-paint",
+    name: "Exterior Painting",
+    icon: "Home",
+    itemIds: [...byTrade("Exterior"), "window-replace", "clean-haul"],
+  },
+  {
+    id: "flooring",
+    name: "Flooring",
+    icon: "Layers",
+    itemIds: ["demo-floor", "frame-subfloor", ...byTrade("Flooring"), "tile-floor", "tile-material", "paint-trim", "clean-haul"],
+  },
+  {
+    id: "general",
+    name: "General / Other",
+    icon: "Hammer",
+    itemIds: ["carp-hourly", "frame-wall", "dw-hang", "dw-patch", "elec-outlet", "elec-fixture", "door-interior", "trim-casing", "paint-walls", "clean-haul", "permit-building"],
+  },
+];
+
+export const DEFAULT_SETTINGS: Settings = {
+  companyName: "Story Remodeling",
+  tagline: "Kitchens · Baths · Painting · Remodeling",
+  phone: "",
+  email: "",
+  address: "",
+  website: "",
+  license: "",
+  logoDataUrl: "",
+  brandColor: "#1c1c1e",
+  taxRatePct: 0,
+  depositPct: 30,
+  validDays: 30,
+  terms:
+    "This estimate is based on the scope described above and visible conditions at the time of the walkthrough. " +
+    "Hidden damage (rot, mold, outdated wiring or plumbing) discovered during work will be reviewed with you before any added cost. " +
+    "Allowances are budgets for items you select; final cost is adjusted up or down to your selections. " +
+    "A deposit is due to schedule the work, with the balance due on completion. " +
+    "Prices are valid for the number of days shown.",
+  nextNumber: 1001,
+  samplePrices: true,
+  sendKey: "",
+};
