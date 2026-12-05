@@ -1,6 +1,6 @@
 /**
- * The schedule (callbacks, appointments, to-dos) folded in from My Schedule Bot.
- * Same shapes and same Supabase tables, so everything made in Schedule Bot carries over.
+ * The schedule: callbacks, appointments, emails and to-dos, with phone alerts.
+ * Stored in this app's own Supabase database (supabase/schema.sql).
  */
 
 export type Stage = "lead" | "estimate" | "active" | "done";
@@ -96,7 +96,7 @@ export type PushSub = {
   confirmedAt?: string;
 };
 
-// Names the server code (ported from Schedule Bot) uses.
+// Short names the server code uses.
 export type Customer = SchedCustomer;
 export type Item = SchedItem;
 export type Settings = SchedSettings;
@@ -109,7 +109,7 @@ export const KINDS: { id: ItemKind; label: string }[] = [
   { id: "task", label: "To-Do" },
 ];
 
-/** Same defaults Schedule Bot uses, so phone alerts behave the same wherever an item is made. */
+/** Default alerts for each kind of reminder. */
 export const DEFAULT_ALERTS: Record<ItemKind, number[]> = {
   appointment: [1440, 60, 15],
   callback: [0],
@@ -131,7 +131,7 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
-/** Green = plenty of time, orange = coming up soon, red = right now or overdue (Schedule Bot's colors). */
+/** Green = plenty of time, orange = coming up soon, red = right now or overdue. */
 export function itemLevel(
   item: SchedItem,
   now: number,
@@ -215,7 +215,7 @@ const at = (base: Date, days: number, h: number) => {
 const roundUp = (t: number, mins = 5) =>
   Math.ceil(t / (mins * MIN)) * mins * MIN;
 
-/** Quick-pick times, as in Schedule Bot. */
+/** Quick-pick times. */
 export function quickTimes(now = new Date()) {
   const t = now.getTime();
   const list: { label: string; date: Date }[] = [
@@ -231,7 +231,7 @@ export function quickTimes(now = new Date()) {
   return list;
 }
 
-/** Schedule Bot ids are uuids without dashes. */
+/** Ids are uuids without dashes. */
 export const schedId = () =>
   (typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()

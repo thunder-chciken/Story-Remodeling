@@ -1,4 +1,4 @@
-/* Story Remodeling service worker: schedule push alerts (moved over from My Schedule Bot). */
+/* Story Remodeling service worker: schedule push alerts. */
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
 

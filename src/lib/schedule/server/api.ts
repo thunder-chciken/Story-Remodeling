@@ -15,7 +15,7 @@ export function json(data: unknown, status = 200) {
 export function handle(fn: (req: NextRequest) => Promise<Response>) {
   return async (req: NextRequest) => {
     // Always read live data; never bake the schedule into the build.
-    await connection()
+    await connection();
     try {
       return await fn(req);
     } catch (e) {

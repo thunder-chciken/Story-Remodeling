@@ -12,7 +12,7 @@ import {
 } from "../types";
 
 /**
- * Where the schedule lives (moved over from My Schedule Bot, same tables):
+ * Where the schedule lives:
  *  - Supabase (SUPABASE_URL + SUPABASE_SECRET_KEY; tables from supabase/schema.sql)
  *  - a JSON file in .data/ (local development only)
  */
@@ -84,17 +84,13 @@ function supabaseStore(url: string, key: string): Store {
     onConflict = "id",
   ) =>
     void ok(
-      await db
-        .from(table)
-        .upsert(
-          {
-            ...row,
-            ...(table === T.subs
-              ? {}
-              : { updated_at: new Date().toISOString() }),
-          },
-          { onConflict },
-        ),
+      await db.from(table).upsert(
+        {
+          ...row,
+          ...(table === T.subs ? {} : { updated_at: new Date().toISOString() }),
+        },
+        { onConflict },
+      ),
     );
   const remove = async (table: string, col: string, val: string) =>
     void ok(await db.from(table).delete().eq(col, val));
