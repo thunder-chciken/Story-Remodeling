@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { Download, Plus, Upload, AlertTriangle } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Download, Plus, Upload, AlertTriangle, Check, ChevronRight, X } from "lucide-react";
 import { uid, useStore } from "@/lib/store";
 import { money } from "@/lib/calc";
 import { previewImport, priceBookToCsv, type ImportPreview } from "@/lib/csv";
@@ -18,7 +18,20 @@ export default function PriceBookPage() {
   const [edit, setEdit] = useState<PriceItem | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [toast, setToast] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(""), 2200);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  /** New item for a trade; it shows up in the sections that already use that trade. */
+  const startNew = (t: Trade) => {
+    setIsNew(true);
+    setEdit({ id: uid(), trade: t, name: "", unit: "each", unitPrice: 0, taxable: false, active: true });
+  };
 
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -30,8 +43,10 @@ export default function PriceBookPage() {
   const grouped = useMemo(() => {
     const m = new Map<Trade, PriceItem[]>();
     list.forEach((i) => m.set(i.trade, [...(m.get(i.trade) ?? []), i]));
+    // A picked trade with no items still shows, so items can be added to it.
+    if (trade !== "All" && !m.has(trade) && !q.trim()) m.set(trade, []);
     return m;
-  }, [list]);
+  }, [list, trade, q]);
 
   const exportCsv = () => {
     const blob = new Blob([priceBookToCsv(items, templates)], { type: "text/csv" });
@@ -66,10 +81,7 @@ export default function PriceBookPage() {
               <Download size={17} /> Export
             </Button>
             <Button
-              onClick={() => {
-                setIsNew(true);
-                setEdit({ id: uid(), trade: trade === "All" ? "Other" : trade, name: "", unit: "each", unitPrice: 0, taxable: false, active: true });
-              }}
+              onClick={() => startNew(trade === "All" ? "Other" : trade)}
               className="min-h-[40px]! rounded-full! px-4! text-[15px]!"
             >
               <Plus size={18} /> Item
@@ -107,25 +119,22 @@ export default function PriceBookPage() {
       {[...grouped.entries()].map(([t, rows]) => (
         <Group key={t} title={`${t} · ${rows.length}`}>
           {rows.map((i) => (
-            <button
+            <PriceRow
               key={i.id}
-              onClick={() => {
+              item={i}
+              onOpen={() => {
                 setIsNew(false);
                 setEdit(i);
               }}
-              className={`relative flex w-full items-center gap-3 px-4 py-3 text-left after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:bg-sep last:after:hidden active:bg-fill ${i.active ? "" : "opacity-45"}`}
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[17px]">{i.name}</span>
-                <span className="block text-[13px] text-label-2">
-                  per {i.unit}
-                  {i.taxable ? " · taxable" : ""}
-                  {!i.active ? " · hidden" : ""}
-                </span>
-              </span>
-              <span className="text-[17px] font-semibold tabular-nums">{money(i.unitPrice)}</span>
-            </button>
+              onSave={(price) => {
+                upsertPriceItem({ ...i, unitPrice: price });
+                setToast(`Saved · ${i.name} ${money(price)}`);
+              }}
+            />
           ))}
+          <button onClick={() => startNew(t)} className="flex w-full items-center gap-2 px-4 py-3.5 text-left text-[16px] font-semibold text-accent active:bg-fill">
+            <Plus size={19} /> Add item to {t}
+          </button>
         </Group>
       ))}
 
@@ -136,10 +145,12 @@ export default function PriceBookPage() {
             item={edit}
             templates={templates}
             onCancel={() => setEdit(null)}
+            isNew={isNew}
             onSave={(item, tplIds) => {
               upsertPriceItem(item);
               setItemTemplates(item.id, tplIds);
               setEdit(null);
+              setToast(`Saved · ${item.name}`);
             }}
             onDelete={
               isNew
@@ -154,6 +165,14 @@ export default function PriceBookPage() {
           />
         )}
       </Sheet>
+
+      {toast && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center px-4 md:bottom-8 md:left-64" role="status">
+          <div className="animate-fade flex items-center gap-2 rounded-full bg-[#248a3d] px-5 py-3 text-[15px] font-semibold text-white shadow-xl">
+            <Check size={18} strokeWidth={3} /> {toast}
+          </div>
+        </div>
+      )}
 
       {/* Import preview */}
       <Sheet open={!!preview} onClose={() => setPreview(null)} title="Import Preview" tall>
@@ -228,22 +247,91 @@ export default function PriceBookPage() {
   );
 }
 
+/** One price-book line: tap the name for full details, or type a new price and hit Save. */
+function PriceRow({ item, onOpen, onSave }: { item: PriceItem; onOpen: () => void; onSave: (price: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const parsed = draft === null ? item.unitPrice : parseFloat(draft.replace(/[$,]/g, ""));
+  const valid = Number.isFinite(parsed) && parsed >= 0;
+  const changed = draft !== null && valid && Math.round(parsed * 100) / 100 !== item.unitPrice;
+  const save = () => {
+    if (!changed) return setDraft(null);
+    onSave(Math.round(parsed * 100) / 100);
+    setDraft(null);
+  };
+  return (
+    <div className={`relative flex items-center gap-3 px-4 py-2.5 after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:bg-sep ${item.active ? "" : "opacity-45"}`}>
+      <button onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+        <span className="min-w-0 flex-1">
+          <span className="block text-[17px] leading-snug">{item.name}</span>
+          <span className="block text-[13px] text-label-2">
+            per {item.unit}
+            {item.taxable ? " · taxable" : ""}
+            {!item.active ? " · hidden" : ""}
+          </span>
+        </span>
+        <ChevronRight size={18} className="shrink-0 text-label-3" />
+      </button>
+      <label
+        className={`flex h-11 w-[116px] shrink-0 items-center rounded-xl pl-3 ring-2 ${
+          draft !== null && !valid ? "ring-red" : changed ? "bg-accent/10 ring-accent" : "bg-fill ring-transparent focus-within:ring-accent"
+        }`}
+      >
+        <span className="text-[17px] text-label-2">$</span>
+        <input
+          inputMode="decimal"
+          enterKeyHint="done"
+          value={draft ?? item.unitPrice.toFixed(2)}
+          onFocus={(e) => {
+            if (draft === null) setDraft(item.unitPrice.toFixed(2));
+            e.currentTarget.select();
+          }}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") save();
+            if (e.key === "Escape") setDraft(null);
+          }}
+          className="h-full min-w-0 flex-1 bg-transparent pr-3 text-right text-[17px] font-semibold tabular-nums outline-none"
+          aria-label={`Price for ${item.name}`}
+        />
+      </label>
+      {changed ? (
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button onClick={() => setDraft(null)} className="tap grid size-11 place-items-center rounded-full bg-fill text-label-2" aria-label="Cancel price change">
+            <X size={18} />
+          </button>
+          <button onClick={save} className="tap h-11 rounded-full bg-accent px-4 text-[16px] font-semibold text-white">
+            Save
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function ItemForm({
   item,
   templates,
+  isNew,
   onSave,
   onCancel,
   onDelete,
 }: {
   item: PriceItem;
   templates: { id: string; name: string; itemIds: string[] }[];
+  isNew?: boolean;
   onSave: (i: PriceItem, templateIds: string[]) => void;
   onCancel: () => void;
   onDelete?: () => void;
 }) {
   const [d, setD] = useState(item);
   const [price, setPrice] = useState(item.unitPrice ? String(item.unitPrice) : "");
-  const [tpl, setTpl] = useState<string[]>(templates.filter((t) => t.itemIds.includes(item.id)).map((t) => t.id));
+  const allItems = useStore((s) => s.priceItems);
+  // A new item starts in every section that already uses its trade (e.g. a new plumbing item shows in Bathroom and Kitchen).
+  const [tpl, setTpl] = useState<string[]>(() => {
+    if (!isNew) return templates.filter((t) => t.itemIds.includes(item.id)).map((t) => t.id);
+    const sameTrade = new Set(allItems.filter((i) => i.trade === item.trade).map((i) => i.id));
+    return templates.filter((t) => t.itemIds.some((id) => sameTrade.has(id))).map((t) => t.id);
+  });
   const valid = d.name.trim().length > 0 && Number.isFinite(parseFloat(price));
   return (
     <div>
