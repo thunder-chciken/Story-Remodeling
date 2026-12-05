@@ -54,3 +54,20 @@ export const money = (n: number) => fmt.format(n || 0);
 export const money0 = (n: number) => fmt0.format(n || 0);
 
 export const qtyLabel = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0+$/, "").replace(/\.$/, ""));
+
+/**
+ * Reads a typed measurement. Accepts plain numbers and simple math done on site:
+ * "120", "10x12", "10 x 12 + 8x6". Use decimals for inches (12.5 = 12 ft 6 in).
+ * Returns NaN when it can't be read.
+ */
+export function parseMeasure(input: string): number {
+  const t = input.trim().toLowerCase().replace(/,/g, "");
+  if (!t) return 0;
+  let sum = 0;
+  for (const term of t.split("+")) {
+    const parts = term.split(/[x×*]/).map((p) => p.trim());
+    if (parts.some((p) => !/^\d*\.?\d+$/.test(p))) return NaN;
+    sum += parts.reduce((a, p) => a * parseFloat(p), 1);
+  }
+  return Math.round(sum * 100) / 100;
+}

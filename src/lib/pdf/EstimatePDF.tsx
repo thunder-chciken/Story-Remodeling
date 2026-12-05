@@ -1,7 +1,7 @@
 import { Document, Page, Text, View, Image, StyleSheet } from "@react-pdf/renderer";
 import type { Customer, Estimate, Settings } from "../types";
 import { estimateTotals, lineTotal, money, qtyLabel, sectionTotals, tradeTotals } from "../calc";
-import { TRADES } from "../types";
+import { MEASURES, TRADES } from "../types";
 
 export type PdfDetail = "full" | "summary";
 
@@ -38,6 +38,7 @@ const s = StyleSheet.create({
   cPrice: { width: 70, textAlign: "right" },
   cAmt: { width: 74, textAlign: "right", fontFamily: "Helvetica-Bold" },
   colHead: { flexDirection: "row", paddingHorizontal: 8, paddingTop: 5, fontSize: 7.5, color: MUTED, textTransform: "uppercase" },
+  measures: { marginTop: 4, paddingHorizontal: 8, fontSize: 8.5, color: MUTED },
   sectionNotes: { marginTop: 5, paddingHorizontal: 8, fontSize: 8.5, color: MUTED, fontStyle: "italic" },
   sectionTotal: { flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: 8, paddingTop: 5, fontFamily: "Helvetica-Bold" },
   summaryWrap: { flexDirection: "row", justifyContent: "space-between", marginTop: 6, gap: 20 },
@@ -138,6 +139,10 @@ export function EstimatePDF({ est, customer, settings, detail = "full" }: { est:
                 </Text>
                 <Text style={s.sectionName}>{money(st.subtotal)}</Text>
               </View>
+              {(() => {
+                const m = MEASURES.filter((x) => (sec.measures?.[x.key] ?? 0) > 0).map((x) => `${x.label} ${qtyLabel(sec.measures![x.key]!)} ${x.unit}`);
+                return m.length ? <Text style={s.measures}>Measurements: {m.join("  ·  ")}</Text> : null;
+              })()}
               {detail === "full" && (
                 <View style={s.colHead}>
                   <Text style={s.cItem}>Description</Text>

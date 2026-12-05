@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { ChevronLeft, Minus, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { qtyLabel } from "@/lib/calc";
+import { parseMeasure, qtyLabel } from "@/lib/calc";
 
 /* ---------- Navigation header ---------- */
 
@@ -197,6 +197,65 @@ export function Stepper({ value, onChange, step = 1 }: { value: number; onChange
         <Plus size={18} strokeWidth={2.5} />
       </button>
     </div>
+  );
+}
+
+/**
+ * Typed measurement box for sq ft / lin ft items. Takes "120" or "10x12+8x6".
+ * Commits on blur or Enter; an unreadable entry shakes back to the old value.
+ */
+export function MeasureField({
+  value,
+  onChange,
+  unit,
+  label = "Measurement",
+  compact = false,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  unit: string;
+  label?: string;
+  compact?: boolean;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [bad, setBad] = useState(false);
+  const shown = draft ?? (value ? qtyLabel(value) : "");
+  const commit = () => {
+    if (draft === null) return;
+    const n = parseMeasure(draft);
+    if (Number.isNaN(n) || n < 0) {
+      setBad(true);
+      setTimeout(() => setBad(false), 900);
+    } else onChange(n);
+    setDraft(null);
+  };
+  const active = value > 0;
+  return (
+    <label
+      className={`flex h-10 items-center gap-1 rounded-full pr-3 pl-1 ring-2 transition-colors ${
+        bad ? "ring-red" : active ? "bg-accent/10 ring-accent" : "bg-fill ring-transparent focus-within:ring-accent"
+      } ${compact ? "w-[132px]" : "w-[150px]"}`}
+    >
+      <input
+        inputMode="decimal"
+        enterKeyHint="done"
+        value={shown}
+        placeholder="0"
+        onChange={(e) => setDraft(e.target.value)}
+        onFocus={(e) => e.currentTarget.select()}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Escape") {
+            setDraft(null);
+            e.currentTarget.blur();
+          }
+        }}
+        className="h-9 min-w-0 flex-1 rounded-full bg-transparent px-2 text-right text-[17px] font-semibold tabular-nums outline-none placeholder:font-normal placeholder:text-label-3"
+        aria-label={`${label} in ${unit}`}
+      />
+      <span className="shrink-0 text-[14px] text-label-2">{unit}</span>
+    </label>
   );
 }
 

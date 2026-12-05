@@ -4,8 +4,8 @@ import { useMemo, useState } from "react";
 import { Check, ChevronDown, Copy, Plus, Search, Trash2, CircleSlash } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { lineTotal, money, money0, sectionTotals } from "@/lib/calc";
-import { TRADES, type Line, type PriceItem, type Section, type Trade } from "@/lib/types";
-import { Stepper, TextArea } from "./ui";
+import { MEASURES, TRADES, isMeasured, type Line, type Measures, type PriceItem, type Section, type Trade, type Unit } from "@/lib/types";
+import { MeasureField, Stepper, TextArea } from "./ui";
 import LineSheet from "./LineSheet";
 import SectionIcon from "./SectionIcon";
 
@@ -56,6 +56,38 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
   }, [search, priceItems]);
 
   const lineFor = (itemId: string) => section.lines.find((l) => l.priceItemId === itemId);
+  const measures: Measures = section.measures ?? {};
+  const setMeasure = (key: keyof Measures, v: number) => updateSection(estimateId, section.id, { measures: { ...measures, [key]: v || undefined } });
+  /** Measurements that can fill an item of this unit, e.g. Floor 120 for a sq ft item. */
+  const fillsFor = (unit: Unit) => (isMeasured(unit) ? MEASURES.filter((m) => m.unit === unit && (measures[m.key] ?? 0) > 0) : []);
+
+  /** Quantity control: typed measurement for sq ft / lin ft, +/- stepper for everything else. */
+  const control = (unit: Unit, qty: number, onChange: (v: number) => void, label: string) =>
+    isMeasured(unit) ? <MeasureField value={qty} unit={unit} label={label} onChange={onChange} /> : <Stepper value={qty} onChange={onChange} />;
+
+  /** Tap-to-fill chips under a measured item. */
+  const fillChips = (unit: Unit, qty: number, onChange: (v: number) => void) => {
+    const fills = fillsFor(unit);
+    if (!fills.length) return null;
+    return (
+      <span className="mt-1.5 flex flex-wrap gap-1.5">
+        {fills.map((m) => {
+          const v = measures[m.key]!;
+          const on = qty === v;
+          return (
+            <button
+              key={m.key}
+              type="button"
+              onClick={() => onChange(v)}
+              className={`tap rounded-full px-2.5 py-1 text-[13px] font-semibold tabular-nums ${on ? "bg-accent text-white" : "bg-fill text-accent"}`}
+            >
+              {m.label} {v.toLocaleString()}
+            </button>
+          );
+        })}
+      </span>
+    );
+  };
 
   return (
     <div className="pb-40">
@@ -111,6 +143,22 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
         </div>
       )}
 
+      {/* Measurements taken on site */}
+      <div className="mx-4 mb-4 rounded-2xl bg-card p-4 md:mx-6">
+        <div className="mb-3 flex items-baseline justify-between gap-3">
+          <span className="text-[13px] font-semibold tracking-wide text-label-2 uppercase">Measurements</span>
+          <span className="text-[13px] text-label-3">Type 120 or 10x12 · tap a measurement on any item to use it</span>
+        </div>
+        <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 xl:grid-cols-5">
+          {MEASURES.map((m) => (
+            <div key={m.key} className="flex flex-col gap-1">
+              <span className="text-[14px] font-medium text-label-2">{m.label}</span>
+              <MeasureField compact value={measures[m.key] ?? 0} unit={m.unit} label={m.label} onChange={(v) => setMeasure(m.key, v)} />
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* Search any item */}
       <div className="relative mx-4 mb-4 md:mx-6">
         <Search size={18} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-label-2" />
@@ -129,7 +177,8 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
                 <button
                   key={p.id}
                   onClick={() => {
-                    setQty(estimateId, section.id, p, (l?.qty ?? 0) + 1);
+                    const fill = fillsFor(p.unit)[0];
+                    setQty(estimateId, section.id, p, l?.qty ? (isMeasured(p.unit) ? l.qty : l.qty + 1) : fill ? measures[fill.key]! : 1);
                     setOpenTrades((s) => new Set(s).add(p.trade));
                     setSearch("");
                   }}
@@ -196,29 +245,36 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
                   {items.map((item) => {
                     const l = lineFor(item.id);
                     const qty = l?.qty ?? 0;
+                    const change = (v: number) => setQty(estimateId, section.id, item, v);
                     return (
                       <div key={item.id} className="relative flex items-center gap-3 px-4 py-2.5 after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:bg-sep last:after:hidden">
-                        <button className="min-w-0 flex-1 text-left" onClick={() => l && setLineSheet({ open: true, line: l })} disabled={!l}>
-                          <span className={`block text-[16px] ${qty ? "font-semibold" : ""}`}>{l?.name ?? item.name}</span>
-                          <span className="block text-[13px] text-label-2 tabular-nums">
-                            {money(l?.unitPrice ?? item.unitPrice)} / {item.unit}
-                            {qty > 0 && <span className="font-semibold text-label"> · {money(lineTotal(l!))}</span>}
-                          </span>
-                        </button>
-                        <Stepper value={qty} onChange={(v) => setQty(estimateId, section.id, item, v)} />
+                        <div className="min-w-0 flex-1">
+                          <button className="block w-full text-left" onClick={() => l && setLineSheet({ open: true, line: l })} disabled={!l}>
+                            <span className={`block text-[16px] ${qty ? "font-semibold" : ""}`}>{l?.name ?? item.name}</span>
+                            <span className="block text-[13px] text-label-2 tabular-nums">
+                              {money(l?.unitPrice ?? item.unitPrice)} / {item.unit}
+                              {qty > 0 && <span className="font-semibold text-label"> · {money(lineTotal(l!))}</span>}
+                            </span>
+                          </button>
+                          {fillChips(item.unit, qty, change)}
+                        </div>
+                        {control(item.unit, qty, change, item.name)}
                       </div>
                     );
                   })}
                   {extraLines.map((l) => (
                     <div key={l.id} className="relative flex items-center gap-3 px-4 py-2.5 after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:bg-sep last:after:hidden">
-                      <button className="min-w-0 flex-1 text-left" onClick={() => setLineSheet({ open: true, line: l })}>
-                        <span className="block text-[16px] font-semibold">{l.name}</span>
-                        <span className="block text-[13px] text-label-2 tabular-nums">
-                          {money(l.unitPrice)} / {l.unit} · <span className="font-semibold text-label">{money(lineTotal(l))}</span>
-                          {!l.priceItemId && " · custom"}
-                        </span>
-                      </button>
-                      <Stepper value={l.qty} onChange={(v) => setLineQty(estimateId, section.id, l.id, v)} />
+                      <div className="min-w-0 flex-1">
+                        <button className="block w-full text-left" onClick={() => setLineSheet({ open: true, line: l })}>
+                          <span className="block text-[16px] font-semibold">{l.name}</span>
+                          <span className="block text-[13px] text-label-2 tabular-nums">
+                            {money(l.unitPrice)} / {l.unit} · <span className="font-semibold text-label">{money(lineTotal(l))}</span>
+                            {!l.priceItemId && " · custom"}
+                          </span>
+                        </button>
+                        {fillChips(l.unit, l.qty, (v) => setLineQty(estimateId, section.id, l.id, v))}
+                      </div>
+                      {control(l.unit, l.qty, (v) => setLineQty(estimateId, section.id, l.id, v), l.name)}
                     </div>
                   ))}
                   <button onClick={() => setLineSheet({ open: true, trade })} className="flex w-full items-center gap-2 px-4 py-3 text-[15px] font-medium text-blue active:bg-fill">

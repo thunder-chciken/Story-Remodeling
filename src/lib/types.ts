@@ -61,7 +61,28 @@ export interface Section {
   notes: string;
   lines: Line[];
   notNeeded: Trade[]; // trades the estimator marked "not needed"
+  measures?: Measures; // areas taken on site, used to fill sq ft / lin ft items
 }
+
+/** On-site measurements for a section. Areas in sq ft, perimeter in lin ft. */
+export interface Measures {
+  floor?: number;
+  walls?: number;
+  ceiling?: number;
+  roof?: number;
+  perimeter?: number;
+}
+
+export const MEASURES: { key: keyof Measures; label: string; unit: Unit }[] = [
+  { key: "floor", label: "Floor", unit: "sq ft" },
+  { key: "walls", label: "Walls", unit: "sq ft" },
+  { key: "ceiling", label: "Ceiling", unit: "sq ft" },
+  { key: "roof", label: "Roof", unit: "sq ft" },
+  { key: "perimeter", label: "Perimeter / trim", unit: "lin ft" },
+];
+
+/** Units entered as a measurement (typed number) instead of a +/- count. */
+export const isMeasured = (u: Unit) => u === "sq ft" || u === "lin ft";
 
 export type EstimateStatus = "draft" | "sent" | "approved" | "declined";
 
