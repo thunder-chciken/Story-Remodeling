@@ -17,9 +17,9 @@ if (!urls.length) {
 let client;
 for (const url of urls) {
   // Supabase adds sslmode to the address; we set SSL ourselves.
-  const connectionString = url
-    .replace(/[?&]sslmode=[^&]*/g, "")
-    .replace(/\?$/, "");
+  const u = new URL(url);
+  u.searchParams.delete("sslmode");
+  const connectionString = u.toString();
   const c = new pg.Client({
     connectionString,
     ssl: { rejectUnauthorized: false },

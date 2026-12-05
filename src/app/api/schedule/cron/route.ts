@@ -16,5 +16,7 @@ export async function GET(req: NextRequest) {
       ? given
       : await store.getConfig<string>("cron_token");
   if (!token || token !== given) return json({ error: "unauthorized" }, 401);
-  return json(await runReminders(store));
+  const result = await runReminders(store);
+  console.log("[cron] reminder check", result);
+  return json(result);
 }
