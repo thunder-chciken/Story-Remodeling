@@ -1,5 +1,19 @@
-import type { NextRequest } from "next/server";
-import { forward } from "@/lib/schedule/bridge";
+import { getStore, handle, json } from "@/lib/schedule/server/api";
+import { getVapid } from "@/lib/schedule/server/push";
 
-/** Customers, reminders and settings from Schedule Bot. */
-export const GET = (req: NextRequest) => forward(req, "/api/data", { method: "GET" });
+export const GET = handle(async () => {
+  const store = getStore();
+  const [data, vapid, subs] = await Promise.all([
+    store.getAll(),
+    getVapid(store),
+    store.listSubs(),
+  ]);
+  return json({
+    ...data,
+    status: {
+      storage: store.kind,
+      vapidKey: vapid.publicKey,
+      devices: subs.length,
+    },
+  });
+});

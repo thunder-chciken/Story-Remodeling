@@ -118,7 +118,7 @@ export default function Dashboard() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(320px,380px)_1fr] lg:items-start">
-        {/* Left: today's callbacks and appointments from My Schedule Bot */}
+        {/* Left: today's callbacks and appointments */}
         <div className="lg:sticky lg:top-6">
           <SchedulePanel />
         </div>

@@ -1,13 +1,18 @@
 /**
- * Shapes shared with My Schedule Bot (github.com/thunder-chciken/My-Schedule-Bot, lib/types.ts).
- * Schedule Bot owns this data; the estimate app reads and edits it through /api/schedule/*.
- * Keep these in step with Schedule Bot so its alert engine keeps working on items saved here.
+ * The schedule (callbacks, appointments, to-dos) folded in from My Schedule Bot.
+ * Same shapes and same Supabase tables, so everything made in Schedule Bot carries over.
  */
 
 export type Stage = "lead" | "estimate" | "active" | "done";
 export type LogType = "call" | "text" | "email" | "note" | "visit";
 
-export type LogEntry = { id: string; at: string; type: LogType; text?: string; missed?: boolean };
+export type LogEntry = {
+  id: string;
+  at: string;
+  type: LogType;
+  text?: string;
+  missed?: boolean;
+};
 
 export type SchedCustomer = {
   id: string;
@@ -39,20 +44,63 @@ export type SchedItem = {
   doneAt?: string;
   createdAt: string;
   updatedAt: string;
-  /** Minutes before `at` that Schedule Bot sends a phone alert. */
+  /** Minutes before `at` to send a phone alert. 0 = right on time. */
   alerts: number[];
 };
 
 export type SchedSettings = {
   ownerName: string;
   timezone: string;
+  /** Turn orange when something is due within this many hours */
   warnHours: number;
+  /** Turn red when something is due within this many minutes */
   urgentMinutes: number;
+  /** Warn about leads/estimates not contacted in this many days */
   staleLeadDays: number;
-  [k: string]: unknown;
+  /** Re-alert about overdue callbacks every N hours (0 = never) */
+  nagHours: number;
+  morningBriefing: boolean;
+  briefingHour: number;
+  /** No nagging between these hours (appointment alerts still come through) */
+  quietStart: number;
+  quietEnd: number;
 };
 
-export type SchedData = { customers: SchedCustomer[]; items: SchedItem[]; settings: SchedSettings };
+export const DEFAULT_SETTINGS: SchedSettings = {
+  ownerName: "Jason",
+  timezone: "America/Chicago",
+  warnHours: 24,
+  urgentMinutes: 60,
+  staleLeadDays: 3,
+  nagHours: 3,
+  morningBriefing: true,
+  briefingHour: 7,
+  quietStart: 21,
+  quietEnd: 7,
+};
+
+export type SchedData = {
+  customers: SchedCustomer[];
+  items: SchedItem[];
+  settings: SchedSettings;
+};
+
+/** A phone/tablet/computer that gets alerts. */
+export type PushSub = {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  device?: string;
+  createdAt: string;
+  lastSentAt?: string;
+  lastAckAt?: string;
+  confirmedAt?: string;
+};
+
+// Names the server code (ported from Schedule Bot) uses.
+export type Customer = SchedCustomer;
+export type Item = SchedItem;
+export type Settings = SchedSettings;
+export type AppData = SchedData;
 
 export const KINDS: { id: ItemKind; label: string }[] = [
   { id: "callback", label: "Call Back" },
@@ -84,7 +132,11 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
 /** Green = plenty of time, orange = coming up soon, red = right now or overdue (Schedule Bot's colors). */
-export function itemLevel(item: SchedItem, now: number, s: SchedSettings): Level {
+export function itemLevel(
+  item: SchedItem,
+  now: number,
+  s: SchedSettings,
+): Level {
   if (item.done) return "done";
   const left = new Date(item.at).getTime() - now;
   if (left <= (s.urgentMinutes ?? 60) * MIN) return "red";
@@ -99,8 +151,27 @@ export function countdown(iso: string, now: number): string {
   const d = Math.floor(ms / DAY);
   const h = Math.floor((ms % DAY) / HOUR);
   const m = Math.floor((ms % HOUR) / MIN);
-  const t = d >= 1 ? `${d}d ${h}h` : h >= 1 ? `${h}h ${m}m` : `${Math.max(m, diff < 0 ? 1 : 0)}m`;
+  const t =
+    d >= 1
+      ? `${d}d ${h}h`
+      : h >= 1
+        ? `${h}h ${m}m`
+        : `${Math.max(m, diff < 0 ? 1 : 0)}m`;
   return diff < 0 ? `${t} late` : `in ${t}`;
+}
+
+/** Leads and estimates go stale if he has not talked to them in a while. */
+export function staleLevel(
+  c: SchedCustomer,
+  now: number,
+  s: SchedSettings,
+): Level | "none" {
+  if (c.stage !== "lead" && c.stage !== "estimate") return "none";
+  const since = c.lastContactAt ?? c.createdAt;
+  const days = since ? (now - new Date(since).getTime()) / DAY : Infinity;
+  if (days >= s.staleLeadDays) return "red";
+  if (days >= Math.max(1, s.staleLeadDays - 1)) return "orange";
+  return "green";
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -112,8 +183,10 @@ export const timeValue = (d: Date | string) => {
   const x = new Date(d);
   return `${pad(x.getHours())}:${pad(x.getMinutes())}`;
 };
-export const fromLocal = (date: string, time: string) => new Date(`${date}T${time || "09:00"}`).toISOString();
-export const fmtTime = (d: Date | string) => new Date(d).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+export const fromLocal = (date: string, time: string) =>
+  new Date(`${date}T${time || "09:00"}`).toISOString();
+export const fmtTime = (d: Date | string) =>
+  new Date(d).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 export function fmtWhen(iso: string, now = Date.now()) {
   const d = new Date(iso);
@@ -125,7 +198,11 @@ export function fmtWhen(iso: string, now = Date.now()) {
         ? "Tomorrow"
         : k === dayKey(now - DAY)
           ? "Yesterday"
-          : d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+          : d.toLocaleDateString([], {
+              weekday: "short",
+              month: "short",
+              day: "numeric",
+            });
   return `${day} · ${fmtTime(d)}`;
 }
 
@@ -135,7 +212,8 @@ const at = (base: Date, days: number, h: number) => {
   d.setHours(h, 0, 0, 0);
   return d;
 };
-const roundUp = (t: number, mins = 5) => Math.ceil(t / (mins * MIN)) * mins * MIN;
+const roundUp = (t: number, mins = 5) =>
+  Math.ceil(t / (mins * MIN)) * mins * MIN;
 
 /** Quick-pick times, as in Schedule Bot. */
 export function quickTimes(now = new Date()) {
@@ -144,7 +222,8 @@ export function quickTimes(now = new Date()) {
     { label: "In 1 hour", date: new Date(roundUp(t + HOUR)) },
     { label: "In 3 hours", date: new Date(roundUp(t + 3 * HOUR)) },
   ];
-  if (now.getHours() < 17) list.push({ label: "Tonight 6 PM", date: at(now, 0, 18) });
+  if (now.getHours() < 17)
+    list.push({ label: "Tonight 6 PM", date: at(now, 0, 18) });
   list.push({ label: "Tomorrow 9 AM", date: at(now, 1, 9) });
   list.push({ label: "In 3 days", date: at(now, 3, 9) });
   const toMonday = (8 - now.getDay()) % 7 || 7;
@@ -154,4 +233,7 @@ export function quickTimes(now = new Date()) {
 
 /** Schedule Bot ids are uuids without dashes. */
 export const schedId = () =>
-  (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36)).replace(/-/g, "");
+  (typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2) + Date.now().toString(36)
+  ).replace(/-/g, "");
