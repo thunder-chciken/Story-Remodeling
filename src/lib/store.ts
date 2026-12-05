@@ -4,7 +4,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { useEffect, useState } from "react";
 import type { Customer, Estimate, Line, PriceItem, Section, SectionTemplate, SendEvent, Settings, Trade } from "./types";
-import { DEFAULT_SETTINGS, SEED_PRICE_ITEMS, SEED_TEMPLATES } from "./seed";
+import { DEFAULT_SETTINGS, RETIRED_SEED_IDS, SEED_PRICE_ITEMS, SEED_TEMPLATE_PLUMBING, SEED_TEMPLATES, SEED_VERSION } from "./seed";
 
 export const uid = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -14,6 +14,7 @@ export const uid = () =>
 const now = () => new Date().toISOString();
 
 interface State {
+  seedVersion: number;
   settings: Settings;
   priceItems: PriceItem[];
   templates: SectionTemplate[];
@@ -55,6 +56,25 @@ interface State {
   importAll: (data: Partial<Pick<State, "settings" | "priceItems" | "templates" | "customers" | "estimates">>) => void;
 }
 
+/**
+ * Brings a saved price book up to the current seed. Only touches a book still on
+ * sample prices: once a real list is imported, the owner's prices are left alone.
+ * Written estimates keep their own copied prices either way.
+ */
+function upgradeSeed(st: State): State {
+  if (!st.settings.samplePrices) return { ...st, seedVersion: SEED_VERSION };
+  const retired = new Set(RETIRED_SEED_IDS);
+  const seedPlumbing = SEED_PRICE_ITEMS.filter((i) => i.trade === "Plumbing");
+  const seedIds = new Set(seedPlumbing.map((i) => i.id));
+  const priceItems = [...st.priceItems.filter((i) => !retired.has(i.id) && !seedIds.has(i.id)), ...seedPlumbing];
+  const templates = st.templates.map((t) => {
+    const add = SEED_TEMPLATE_PLUMBING[t.id] ?? [];
+    const kept = t.itemIds.filter((id) => !retired.has(id));
+    return { ...t, itemIds: [...kept, ...add.filter((id) => !kept.includes(id))] };
+  });
+  return { ...st, priceItems, templates, seedVersion: SEED_VERSION };
+}
+
 const mapEstimate = (list: Estimate[], id: string, fn: (e: Estimate) => Estimate) =>
   list.map((e) => (e.id === id ? { ...fn(e), updatedAt: now() } : e));
 
@@ -66,6 +86,7 @@ const mapSection = (e: Estimate, sid: string, fn: (s: Section) => Section): Esti
 export const useStore = create<State>()(
   persist(
     (set, get) => ({
+      seedVersion: SEED_VERSION,
       settings: DEFAULT_SETTINGS,
       priceItems: SEED_PRICE_ITEMS,
       templates: SEED_TEMPLATES,
@@ -288,9 +309,11 @@ export const useStore = create<State>()(
         const settings = { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) };
         // The old default was black; move it to the new blue default.
         if (settings.brandColor?.toLowerCase() === "#1c1c1e") settings.brandColor = DEFAULT_SETTINGS.brandColor;
-        return { ...current, ...p, settings };
+        const merged = { ...current, ...p, settings };
+        return (p.seedVersion ?? 1) < SEED_VERSION ? upgradeSeed(merged) : merged;
       },
       partialize: (s) => ({
+        seedVersion: s.seedVersion,
         settings: s.settings,
         priceItems: s.priceItems,
         templates: s.templates,

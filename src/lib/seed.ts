@@ -21,17 +21,20 @@ const rows: Row[] = [
   ["frame-blocking", "Framing & Carpentry", "Blocking for grab bars / fixtures", "each", 85],
   ["frame-subfloor", "Framing & Carpentry", "Subfloor repair", "sq ft", 8],
   ["carp-hourly", "Framing & Carpentry", "Carpentry labor", "hour", 75],
-  // Plumbing
-  ["plumb-roughin-bath", "Plumbing", "Bathroom plumbing rough-in", "job", 2400],
-  ["plumb-roughin-kitchen", "Plumbing", "Kitchen plumbing rough-in", "job", 1600],
-  ["plumb-valve", "Plumbing", "Shower valve install", "each", 450],
-  ["plumb-toilet", "Plumbing", "Install toilet", "each", 275],
-  ["plumb-vanity", "Plumbing", "Install vanity sink & faucet", "each", 325],
-  ["plumb-tub", "Plumbing", "Install bathtub", "each", 650],
-  ["plumb-sink", "Plumbing", "Install kitchen sink & faucet", "each", 375],
-  ["plumb-dishwasher", "Plumbing", "Install dishwasher", "each", 225],
-  ["plumb-drain", "Plumbing", "Linear / shower drain", "each", 375],
-  ["plumb-relocate", "Plumbing", "Relocate drain or supply", "each", 650],
+  // Plumbing: REAL prices from the owner's list (2026-12-05)
+  ["plumb-faucet-drain", "Plumbing", "Faucet & drain install", "each", 150],
+  ["plumb-kitchen-faucet", "Plumbing", "Kitchen faucet, drain & garbage disposal install", "each", 250],
+  ["plumb-dishwasher", "Plumbing", "Dishwasher install", "each", 150],
+  ["plumb-toilet", "Plumbing", "Toilet install", "each", 125],
+  ["plumb-tub-freestanding", "Plumbing", "Freestanding tub, drain & overflow", "each", 1500],
+  ["plumb-tub-freestanding-deck", "Plumbing", "Freestanding tub with deck-mount faucet", "each", 1800],
+  ["plumb-angle-stops", "Plumbing", "Angle stops install", "job", 160],
+  ["plumb-angle-stop-part", "Plumbing", "Angle stop", "each", 15, true],
+  ["plumb-valve", "Plumbing", "Shower or tub valve install", "each", 350],
+  ["plumb-diverter", "Plumbing", "Shower diverter valve install (3-way)", "each", 500],
+  ["plumb-tub-wall", "Plumbing", "Tub install, wall mount", "each", 400],
+  ["plumb-service", "Plumbing", "Service call", "hour", 100],
+  ["plumb-service-2", "Plumbing", "Service call, 2 men", "hour", 150],
   // Electrical
   ["elec-outlet", "Electrical", "Add GFCI outlet", "each", 185],
   ["elec-switch", "Electrical", "Add switch", "each", 145],
@@ -131,6 +134,29 @@ export const SEED_PRICE_ITEMS: PriceItem[] = rows.map(([id, trade, name, unit, u
 
 const byTrade = (...trades: Trade[]) => SEED_PRICE_ITEMS.filter((i) => trades.includes(i.trade)).map((i) => i.id);
 
+const BATH_PLUMBING = [
+  "plumb-faucet-drain", "plumb-toilet", "plumb-valve", "plumb-diverter", "plumb-tub-wall",
+  "plumb-tub-freestanding", "plumb-tub-freestanding-deck", "plumb-angle-stops", "plumb-angle-stop-part",
+  "plumb-service", "plumb-service-2",
+];
+const KITCHEN_PLUMBING = ["plumb-kitchen-faucet", "plumb-dishwasher", "plumb-angle-stops", "plumb-angle-stop-part", "plumb-service", "plumb-service-2"];
+const GENERAL_PLUMBING = ["plumb-service", "plumb-service-2"];
+
+/** Template plumbing lists, used to update devices that saved the older sample price book. */
+export const SEED_TEMPLATE_PLUMBING: Record<string, string[]> = {
+  bathroom: BATH_PLUMBING,
+  kitchen: KITCHEN_PLUMBING,
+  general: GENERAL_PLUMBING,
+};
+
+/** Bump when seed prices change so saved sample price books pick up the change. */
+export const SEED_VERSION = 2;
+
+/** Sample plumbing items replaced by the owner's real list in seed version 2. */
+export const RETIRED_SEED_IDS = [
+  "plumb-roughin-bath", "plumb-roughin-kitchen", "plumb-vanity", "plumb-tub", "plumb-sink", "plumb-drain", "plumb-relocate",
+];
+
 export const SEED_TEMPLATES: SectionTemplate[] = [
   {
     id: "bathroom",
@@ -138,7 +164,7 @@ export const SEED_TEMPLATES: SectionTemplate[] = [
     icon: "Bath",
     itemIds: [
       "demo-bath", "demo-tile", "demo-tub", "frame-niche", "frame-blocking", "frame-subfloor",
-      "plumb-roughin-bath", "plumb-valve", "plumb-toilet", "plumb-vanity", "plumb-tub", "plumb-drain", "plumb-relocate",
+      ...BATH_PLUMBING,
       "elec-outlet", "elec-switch", "elec-can", "elec-fixture", "elec-fan", "elec-heat",
       "dw-hang", "dw-cement", "dw-waterproof",
       "tile-shower-wall", "tile-floor", "tile-pan", "tile-material", "tile-grout",
@@ -157,7 +183,7 @@ export const SEED_TEMPLATES: SectionTemplate[] = [
     icon: "CookingPot",
     itemIds: [
       "demo-kitchen", "demo-floor", "demo-cabinets", "demo-drywall", "frame-wall", "frame-subfloor",
-      "plumb-roughin-kitchen", "plumb-sink", "plumb-dishwasher", "plumb-relocate",
+      ...KITCHEN_PLUMBING,
       "elec-outlet", "elec-switch", "elec-can", "elec-fixture", "elec-circuit", "elec-undercab",
       "hvac-hood", "hvac-vent",
       "dw-hang", "dw-patch",
@@ -193,7 +219,7 @@ export const SEED_TEMPLATES: SectionTemplate[] = [
     id: "general",
     name: "General / Other",
     icon: "Hammer",
-    itemIds: ["carp-hourly", "frame-wall", "dw-hang", "dw-patch", "elec-outlet", "elec-fixture", "door-interior", "trim-casing", "paint-walls", "clean-haul", "permit-building"],
+    itemIds: [...GENERAL_PLUMBING, "carp-hourly", "frame-wall", "dw-hang", "dw-patch", "elec-outlet", "elec-fixture", "door-interior", "trim-casing", "paint-walls", "clean-haul", "permit-building"],
   },
 ];
 
