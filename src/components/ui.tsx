@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { ChevronLeft, Minus, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { parseMeasure, qtyLabel } from "@/lib/calc";
 
 /* ---------- Navigation header ---------- */
@@ -123,8 +124,9 @@ export function Sheet({ open, onClose, title, children, tall }: { open: boolean;
       window.removeEventListener("keydown", onKey);
     };
   }, [open, onClose]);
-  if (!open) return null;
-  return (
+  if (!open || typeof document === "undefined") return null;
+  // Drawn at the top of the page so a sticky or layered parent can't put page content over it.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
       <div className="animate-fade absolute inset-0 bg-black/30" onClick={onClose} />
       <div
@@ -141,7 +143,8 @@ export function Sheet({ open, onClose, title, children, tall }: { open: boolean;
         </div>
         <div className="flex-1 overflow-y-auto pb-4">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, FileText, Users, BookOpen, Settings as Gear } from "lucide-react";
+import { LayoutDashboard, CalendarClock, FileText, Users, BookOpen, Settings as Gear } from "lucide-react";
 import { useHydrated, useStore } from "@/lib/store";
 import { useEffect } from "react";
 
 const tabs = [
   { href: "/", label: "Dashboard", Icon: LayoutDashboard },
+  { href: "/schedule", label: "Schedule", Icon: CalendarClock },
   { href: "/estimates", label: "Estimates", Icon: FileText },
   { href: "/customers", label: "Customers", Icon: Users },
   { href: "/price-book", label: "Price Book", Icon: BookOpen },
