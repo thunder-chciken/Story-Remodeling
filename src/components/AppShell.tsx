@@ -22,7 +22,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const settings = useStore((s) => s.settings);
 
   useEffect(() => {
-    document.documentElement.style.setProperty("--accent", settings.brandColor || "#1c1c1e");
+    document.documentElement.style.setProperty("--accent", settings.brandColor || "#0071e3");
   }, [settings.brandColor]);
 
   // Phones: bottom tabs only on top-level screens. Tablets: sidebar always.

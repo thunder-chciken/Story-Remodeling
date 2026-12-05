@@ -13,7 +13,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ size: string }
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "#1c1c1e",
+          background: "#0071e3",
           color: "white",
           fontSize: px * 0.52,
           fontWeight: 700,

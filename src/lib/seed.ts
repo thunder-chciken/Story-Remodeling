@@ -206,7 +206,7 @@ export const DEFAULT_SETTINGS: Settings = {
   website: "",
   license: "",
   logoDataUrl: "",
-  brandColor: "#1c1c1e",
+  brandColor: "#0071e3",
   taxRatePct: 0,
   depositPct: 30,
   validDays: 30,

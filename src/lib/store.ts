@@ -285,7 +285,10 @@ export const useStore = create<State>()(
       // New settings fields get their defaults when older saved data loads.
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>;
-        return { ...current, ...p, settings: { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) } };
+        const settings = { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) };
+        // The old default was black; move it to the new blue default.
+        if (settings.brandColor?.toLowerCase() === "#1c1c1e") settings.brandColor = DEFAULT_SETTINGS.brandColor;
+        return { ...current, ...p, settings };
       },
       partialize: (s) => ({
         settings: s.settings,
