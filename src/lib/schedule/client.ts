@@ -21,6 +21,7 @@ interface ScheduleState {
   load: (quiet?: boolean) => Promise<void>;
   saveItem: (item: SchedItem) => Promise<boolean>;
   saveCustomer: (c: SchedCustomer) => Promise<boolean>;
+  deleteCustomer: (id: string) => Promise<boolean>;
   deleteItem: (id: string) => Promise<boolean>;
   toggleDone: (item: SchedItem) => Promise<boolean>;
 }
@@ -116,6 +117,25 @@ export const useSchedule = create<ScheduleState>((set, get) => ({
         },
       });
     return true;
+  },
+
+  async deleteCustomer(id) {
+    const { res } = await call(
+      `/api/schedule/customers?id=${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+    ).catch(() => ({ res: { ok: false } as Response }));
+    if (res.ok) {
+      const cur = get().data;
+      if (cur)
+        set({
+          data: {
+            ...cur,
+            customers: cur.customers.filter((c) => c.id !== id),
+            items: cur.items.filter((i) => i.customerId !== id),
+          },
+        });
+    }
+    return res.ok;
   },
 
   async deleteItem(id) {

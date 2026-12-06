@@ -10,3 +10,17 @@ export const POST = handle(async (req) => {
   await getStore().putCustomer(c);
   return json(c);
 });
+
+/** Removes a customer and their reminders, so nothing nags about a deleted person. */
+export const DELETE = handle(async (req) => {
+  const id = req.nextUrl.searchParams.get("id");
+  if (!id || !/^[\w-]{2,64}$/.test(id))
+    return json({ error: "id required" }, 400);
+  const store = getStore();
+  const { items } = await store.getAll();
+  await Promise.all(
+    items.filter((i) => i.customerId === id).map((i) => store.deleteItem(i.id)),
+  );
+  await store.deleteCustomer(id);
+  return json({ ok: true });
+});
