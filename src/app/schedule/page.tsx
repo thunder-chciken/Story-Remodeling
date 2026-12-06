@@ -1,8 +1,26 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import {
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CalendarClock, Loader2, Plus } from "lucide-react";
+import {
+  CalendarClock,
+  CalendarDays,
+  CalendarRange,
+  List,
+  Loader2,
+  Plus,
+} from "lucide-react";
+import {
+  MonthView,
+  WeekView,
+  type CalendarProps,
+} from "@/components/schedule/CalendarViews";
 import { useNow, useSchedule, useScheduleSync } from "@/lib/schedule/client";
 import type { SchedItem } from "@/lib/schedule/types";
 import { Button, LargeHeader } from "@/components/ui";
@@ -25,6 +43,45 @@ function OpenFromAlert({ onOpen }: { onOpen: (item: SchedItem) => void }) {
   return null;
 }
 
+const VIEWS = [
+  { id: "list", label: "List", Icon: List },
+  { id: "week", label: "Week", Icon: CalendarRange },
+  { id: "month", label: "Month", Icon: CalendarDays },
+] as const;
+type View = (typeof VIEWS)[number]["id"];
+
+const VIEW_KEY = "schedule-view";
+const VIEW_EVENT = "schedule-view-changed";
+const readView = (): View => {
+  const v = localStorage.getItem(VIEW_KEY);
+  return v === "week" || v === "month" ? v : "list";
+};
+const subscribeView = (cb: () => void) => {
+  window.addEventListener(VIEW_EVENT, cb);
+  return () => window.removeEventListener(VIEW_EVENT, cb);
+};
+
+/** List, Week or Month, remembered on this device. */
+function useView() {
+  const view = useSyncExternalStore(
+    subscribeView,
+    readView,
+    () => "list" as View,
+  );
+  const setView = (v: View) => {
+    localStorage.setItem(VIEW_KEY, v);
+    window.dispatchEvent(new Event(VIEW_EVENT));
+  };
+  return [view, setView] as const;
+}
+
+function CalendarView({
+  kind,
+  ...props
+}: CalendarProps & { kind: "week" | "month" }) {
+  return kind === "week" ? <WeekView {...props} /> : <MonthView {...props} />;
+}
+
 export default function SchedulePage() {
   useScheduleSync();
   const { status, data, error } = useSchedule();
@@ -32,7 +89,9 @@ export default function SchedulePage() {
   const [sheet, setSheet] = useState<{
     open: boolean;
     item?: SchedItem | null;
+    day?: Date;
   }>({ open: false });
+  const [view, setView] = useView();
   const custById = useMemo(
     () => new Map((data?.customers ?? []).map((c) => [c.id, c])),
     [data],
@@ -81,7 +140,41 @@ export default function SchedulePage() {
           <AlertsCard />
         </div>
 
-        <div className="overflow-hidden rounded-2xl bg-card">
+        {status === "ready" && data && (
+          <div
+            role="tablist"
+            aria-label="Schedule view"
+            className="grid grid-cols-3 rounded-xl bg-fill p-1 md:max-w-md"
+          >
+            {VIEWS.map((v) => (
+              <button
+                key={v.id}
+                role="tab"
+                aria-selected={view === v.id}
+                onClick={() => setView(v.id)}
+                className={`flex h-10 items-center justify-center gap-1.5 rounded-lg text-[15px] font-semibold ${view === v.id ? "bg-card text-label shadow-sm" : "text-label-2"}`}
+              >
+                <v.Icon size={17} /> {v.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {status === "ready" && data && view !== "list" && (
+          <CalendarView
+            kind={view}
+            items={data.items}
+            customers={custById}
+            settings={data.settings}
+            now={now}
+            onOpen={(item) => setSheet({ open: true, item })}
+            onNew={(day) => setSheet({ open: true, item: null, day })}
+          />
+        )}
+
+        <div
+          className={`overflow-hidden rounded-2xl bg-card ${status === "ready" && view !== "list" ? "hidden" : ""}`}
+        >
           {(status === "idle" || status === "loading") && (
             <div className="grid place-items-center py-14 text-label-3">
               <Loader2 className="animate-spin" />
@@ -126,6 +219,7 @@ export default function SchedulePage() {
       <ScheduleItemSheet
         open={sheet.open}
         item={sheet.item}
+        day={sheet.day}
         onClose={() => setSheet({ open: false })}
       />
     </main>

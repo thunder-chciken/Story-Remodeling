@@ -25,10 +25,13 @@ export default function ScheduleItemSheet({
   open,
   onClose,
   item,
+  day,
 }: {
   open: boolean;
   onClose: () => void;
   item?: SchedItem | null;
+  /** For a new reminder: the calendar day it starts on. */
+  day?: Date;
 }) {
   return (
     <Sheet
@@ -41,6 +44,7 @@ export default function ScheduleItemSheet({
         <ItemForm
           key={item?.id ?? "new"}
           item={item ?? undefined}
+          day={day}
           onDone={onClose}
         />
       )}
@@ -48,10 +52,25 @@ export default function ScheduleItemSheet({
   );
 }
 
-function ItemForm({ item, onDone }: { item?: SchedItem; onDone: () => void }) {
+function ItemForm({
+  item,
+  day,
+  onDone,
+}: {
+  item?: SchedItem;
+  day?: Date;
+  onDone: () => void;
+}) {
   const data = useSchedule((s) => s.data);
   const { saveItem, deleteItem } = useSchedule.getState();
-  const start = item ? new Date(item.at) : quickTimes()[0].date;
+  // New reminder on a future calendar day starts at 9 AM; otherwise the first quick time.
+  const [start] = useState(() =>
+    item
+      ? new Date(item.at)
+      : day && dayKey(day) !== dayKey(Date.now())
+        ? new Date(new Date(day).setHours(9, 0, 0, 0))
+        : quickTimes()[0].date,
+  );
 
   const [kind, setKind] = useState<ItemKind>(item?.kind ?? "callback");
   const [title, setTitle] = useState(item?.title ?? "");
