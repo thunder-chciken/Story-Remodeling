@@ -4,7 +4,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { useEffect, useState } from "react";
 import type { Customer, Estimate, Line, PriceItem, Section, SectionTemplate, SendEvent, Settings, Trade } from "./types";
-import { DEFAULT_SETTINGS, RETIRED_SEED_IDS, SEED_PRICE_ITEMS, SEED_TEMPLATE_PLUMBING, SEED_TEMPLATES, SEED_VERSION } from "./seed";
+import { DEFAULT_SETTINGS, SEED_PRICE_ITEMS, SEED_TEMPLATES, SEED_UPGRADES, SEED_VERSION } from "./seed";
 
 export const uid = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -61,17 +61,23 @@ interface State {
  * sample prices: once a real list is imported, the owner's prices are left alone.
  * Written estimates keep their own copied prices either way.
  */
-function upgradeSeed(st: State): State {
+function upgradeSeed(st: State, fromVersion: number): State {
   if (!st.settings.samplePrices) return { ...st, seedVersion: SEED_VERSION };
-  const retired = new Set(RETIRED_SEED_IDS);
-  const seedPlumbing = SEED_PRICE_ITEMS.filter((i) => i.trade === "Plumbing");
-  const seedIds = new Set(seedPlumbing.map((i) => i.id));
-  const priceItems = [...st.priceItems.filter((i) => !retired.has(i.id) && !seedIds.has(i.id)), ...seedPlumbing];
-  const templates = st.templates.map((t) => {
-    const add = SEED_TEMPLATE_PLUMBING[t.id] ?? [];
-    const kept = t.itemIds.filter((id) => !retired.has(id));
-    return { ...t, itemIds: [...kept, ...add.filter((id) => !kept.includes(id))] };
-  });
+  let { priceItems, templates } = st;
+  for (const up of SEED_UPGRADES.filter((u) => u.version > fromVersion)) {
+    const retired = new Set(up.retired);
+    const ids = new Set(up.ids);
+    const fresh = SEED_PRICE_ITEMS.filter((i) => ids.has(i.id));
+    priceItems = [...priceItems.filter((i) => !retired.has(i.id) && !ids.has(i.id)), ...fresh];
+    templates = templates.map((t) => {
+      const seedOrder = SEED_TEMPLATES.find((x) => x.id === t.id)?.itemIds ?? [];
+      const kept = t.itemIds.filter((id) => !retired.has(id));
+      const want = new Set([...kept, ...seedOrder.filter((id) => ids.has(id))]);
+      // Seed order first so new items sit with their trade; the owner's own additions follow.
+      const ordered = seedOrder.filter((id) => want.has(id));
+      return { ...t, itemIds: [...ordered, ...kept.filter((id) => !ordered.includes(id))] };
+    });
+  }
   return { ...st, priceItems, templates, seedVersion: SEED_VERSION };
 }
 
@@ -310,7 +316,8 @@ export const useStore = create<State>()(
         // The old default was black; move it to the new blue default.
         if (settings.brandColor?.toLowerCase() === "#1c1c1e") settings.brandColor = DEFAULT_SETTINGS.brandColor;
         const merged = { ...current, ...p, settings };
-        return (p.seedVersion ?? 1) < SEED_VERSION ? upgradeSeed(merged) : merged;
+        const saved = p.seedVersion ?? 1;
+        return saved < SEED_VERSION ? upgradeSeed(merged, saved) : merged;
       },
       partialize: (s) => ({
         seedVersion: s.seedVersion,

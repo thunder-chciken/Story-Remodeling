@@ -10,8 +10,13 @@ const rows: Row[] = [
   // Demolition
   ["demo-bath", "Demolition", "Bathroom demo (full gut)", "job", 1800],
   ["demo-kitchen", "Demolition", "Kitchen demo (full gut)", "job", 2800],
-  ["demo-tile", "Demolition", "Remove existing tile", "sq ft", 4.5],
-  ["demo-floor", "Demolition", "Remove existing flooring", "sq ft", 2.25],
+  // Floor & tile demo: REAL prices from the owner's tile & flooring sheet (2026-12-14)
+  ["demo-tile", "Demolition", "Demo tile", "sq ft", 3],
+  ["demo-carpet", "Demolition", "Demo carpet", "sq ft", 1],
+  ["demo-lvp", "Demolition", "Demo LVP", "sq ft", 2],
+  ["demo-sheet-vinyl", "Demolition", "Demo sheet vinyl", "sq ft", 2],
+  ["demo-laminate", "Demolition", "Demo laminate", "sq ft", 3],
+  ["demo-engineered", "Demolition", "Demo engineered wood", "sq ft", 3],
   ["demo-drywall", "Demolition", "Remove drywall", "sq ft", 1.75],
   ["demo-cabinets", "Demolition", "Remove cabinets", "lin ft", 25],
   ["demo-tub", "Demolition", "Remove tub or shower", "each", 450],
@@ -53,17 +58,28 @@ const rows: Row[] = [
   ["dw-waterproof", "Insulation & Drywall", "Waterproofing membrane", "sq ft", 4],
   ["dw-insulation", "Insulation & Drywall", "Insulation", "sq ft", 1.85],
   ["dw-patch", "Insulation & Drywall", "Drywall patch", "each", 175],
-  // Tile
-  ["tile-shower-wall", "Tile", "Shower wall tile (labor)", "sq ft", 14],
-  ["tile-floor", "Tile", "Floor tile (labor)", "sq ft", 9],
-  ["tile-backsplash", "Tile", "Backsplash tile (labor)", "sq ft", 16],
+  // Tile: REAL prices from the owner's tile & flooring sheet (2026-12-14)
+  ["tile-install-std", "Tile", "Tile install, 12x24 or smaller", "sq ft", 5.25],
+  ["tile-install-large", "Tile", "Tile install, larger than 12x24", "sq ft", 6.25],
+  ["tile-stone", "Tile", "Natural stone / marble install", "sq ft", 10],
+  ["tile-accent-wall", "Tile", "Accent wall", "sq ft", 10],
+  ["tile-backsplash", "Tile", "Backsplash", "job", 1500],
+  ["tile-shower-traditional", "Tile", "Traditional shower", "each", 4250],
+  ["tile-shower-zero-entry", "Tile", "Zero-entry shower", "each", 5500],
+  ["tile-tub-surround", "Tile", "Tub surround", "each", 3500],
+  ["tile-reglaze-tub", "Tile", "Re-glaze tub", "each", 950],
+  // Tile: still sample prices
   ["tile-pan", "Tile", "Shower pan / mud bed", "each", 950],
   ["tile-material", "Tile", "Tile material allowance", "sq ft", 6, true],
   ["tile-grout", "Tile", "Grout & sealing", "sq ft", 1.5],
-  // Flooring
-  ["floor-lvp", "Flooring", "Luxury vinyl plank (installed)", "sq ft", 6.5, true],
-  ["floor-hardwood", "Flooring", "Hardwood (installed)", "sq ft", 12, true],
-  ["floor-carpet", "Flooring", "Carpet & pad (installed)", "sq ft", 5, true],
+  // Flooring: REAL prices from the owner's tile & flooring sheet (2026-12-14)
+  ["floor-lvp", "Flooring", "LVP install", "sq ft", 3.25],
+  ["floor-laminate", "Flooring", "Laminate install", "sq ft", 3.25],
+  ["floor-engineered", "Flooring", "Engineered wood install", "sq ft", 3.5],
+  ["floor-sf-install", "Flooring", "Sand & finish wood, install", "sq ft", 3.5],
+  ["floor-sf-finish", "Flooring", "Sand & finish wood, sand & finish", "sq ft", 3],
+  ["floor-carpet", "Flooring", "Carpet install", "sq ft", 1.11],
+  // Flooring: still sample prices
   ["floor-underlay", "Flooring", "Underlayment", "sq ft", 1.25, true],
   ["floor-transition", "Flooring", "Transition strip", "each", 45],
   ["floor-baseboard", "Flooring", "Baseboard install", "lin ft", 6.5],
@@ -142,20 +158,38 @@ const BATH_PLUMBING = [
 const KITCHEN_PLUMBING = ["plumb-kitchen-faucet", "plumb-dishwasher", "plumb-angle-stops", "plumb-angle-stop-part", "plumb-service", "plumb-service-2"];
 const GENERAL_PLUMBING = ["plumb-service", "plumb-service-2"];
 
-/** Template plumbing lists, used to update devices that saved the older sample price book. */
-export const SEED_TEMPLATE_PLUMBING: Record<string, string[]> = {
-  bathroom: BATH_PLUMBING,
-  kitchen: KITCHEN_PLUMBING,
-  general: GENERAL_PLUMBING,
-};
-
-/** Bump when seed prices change so saved sample price books pick up the change. */
-export const SEED_VERSION = 2;
-
-/** Sample plumbing items replaced by the owner's real list in seed version 2. */
-export const RETIRED_SEED_IDS = [
-  "plumb-roughin-bath", "plumb-roughin-kitchen", "plumb-vanity", "plumb-tub", "plumb-sink", "plumb-drain", "plumb-relocate",
+const FLOOR_DEMO = ["demo-tile", "demo-carpet", "demo-lvp", "demo-sheet-vinyl", "demo-laminate", "demo-engineered"];
+const TILE_INSTALL = ["tile-install-std", "tile-install-large", "tile-stone"];
+const BATH_TILE = [
+  ...TILE_INSTALL, "tile-accent-wall", "tile-shower-traditional", "tile-shower-zero-entry", "tile-tub-surround", "tile-reglaze-tub",
+  "tile-pan", "tile-material", "tile-grout",
 ];
+const KITCHEN_TILE = ["tile-backsplash", ...TILE_INSTALL, "tile-accent-wall", "tile-material", "tile-grout"];
+const WOOD_FLOORS = ["floor-lvp", "floor-laminate", "floor-engineered", "floor-sf-install", "floor-sf-finish"];
+
+/**
+ * Real-price updates, in order. A device still on the sample price book applies every
+ * update newer than the version it saved: retired items are removed, the listed items
+ * are replaced with the seed copy, and added to the sections that list them.
+ */
+export const SEED_UPGRADES: { version: number; retired: string[]; ids: string[] }[] = [
+  {
+    version: 2, // owner's plumbing list
+    retired: ["plumb-roughin-bath", "plumb-roughin-kitchen", "plumb-vanity", "plumb-tub", "plumb-sink", "plumb-drain", "plumb-relocate"],
+    ids: [...new Set([...BATH_PLUMBING, ...KITCHEN_PLUMBING, ...GENERAL_PLUMBING])],
+  },
+  {
+    version: 3, // owner's tile & flooring sheet
+    retired: ["tile-shower-wall", "tile-floor", "floor-hardwood", "demo-floor"],
+    ids: [
+      ...FLOOR_DEMO, ...TILE_INSTALL, "tile-accent-wall", "tile-backsplash", "tile-shower-traditional", "tile-shower-zero-entry",
+      "tile-tub-surround", "tile-reglaze-tub", ...WOOD_FLOORS, "floor-carpet",
+    ],
+  },
+];
+
+/** Bump (by adding to SEED_UPGRADES) when seed prices change so saved sample price books pick up the change. */
+export const SEED_VERSION = SEED_UPGRADES[SEED_UPGRADES.length - 1].version;
 
 export const SEED_TEMPLATES: SectionTemplate[] = [
   {
@@ -163,11 +197,11 @@ export const SEED_TEMPLATES: SectionTemplate[] = [
     name: "Bathroom Remodel",
     icon: "Bath",
     itemIds: [
-      "demo-bath", "demo-tile", "demo-tub", "frame-niche", "frame-blocking", "frame-subfloor",
+      "demo-bath", "demo-tile", "demo-lvp", "demo-sheet-vinyl", "demo-tub", "frame-niche", "frame-blocking", "frame-subfloor",
       ...BATH_PLUMBING,
       "elec-outlet", "elec-switch", "elec-can", "elec-fixture", "elec-fan", "elec-heat",
       "dw-hang", "dw-cement", "dw-waterproof",
-      "tile-shower-wall", "tile-floor", "tile-pan", "tile-material", "tile-grout",
+      ...BATH_TILE,
       "floor-lvp", "floor-baseboard",
       "cab-vanity", "cab-hardware",
       "fix-toilet", "fix-vanity-top", "fix-faucet", "fix-shower-trim", "fix-glass", "fix-tub", "fix-mirror", "fix-accessories", "fix-grabbar",
@@ -182,13 +216,13 @@ export const SEED_TEMPLATES: SectionTemplate[] = [
     name: "Kitchen Remodel",
     icon: "CookingPot",
     itemIds: [
-      "demo-kitchen", "demo-floor", "demo-cabinets", "demo-drywall", "frame-wall", "frame-subfloor",
+      "demo-kitchen", "demo-tile", "demo-lvp", "demo-sheet-vinyl", "demo-laminate", "demo-engineered", "demo-cabinets", "demo-drywall", "frame-wall", "frame-subfloor",
       ...KITCHEN_PLUMBING,
       "elec-outlet", "elec-switch", "elec-can", "elec-fixture", "elec-circuit", "elec-undercab",
       "hvac-hood", "hvac-vent",
       "dw-hang", "dw-patch",
-      "tile-backsplash", "tile-material",
-      "floor-lvp", "floor-hardwood", "floor-underlay", "floor-transition", "floor-baseboard",
+      ...KITCHEN_TILE,
+      ...WOOD_FLOORS, "floor-underlay", "floor-transition", "floor-baseboard",
       "cab-base", "cab-upper", "cab-hardware", "ctop-quartz", "ctop-granite", "ctop-laminate",
       "fix-faucet", "fix-appliance",
       "trim-casing", "trim-crown", "window-replace",
@@ -213,7 +247,7 @@ export const SEED_TEMPLATES: SectionTemplate[] = [
     id: "flooring",
     name: "Flooring",
     icon: "Layers",
-    itemIds: ["demo-floor", "frame-subfloor", ...byTrade("Flooring"), "tile-floor", "tile-material", "paint-trim", "clean-haul"],
+    itemIds: [...FLOOR_DEMO, "frame-subfloor", ...byTrade("Flooring"), ...TILE_INSTALL, "tile-material", "tile-grout", "paint-trim", "clean-haul"],
   },
   {
     id: "general",
