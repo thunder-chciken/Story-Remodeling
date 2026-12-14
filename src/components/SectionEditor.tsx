@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Check, ChevronDown, Copy, Plus, Search, Trash2, CircleSlash, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { lineTotal, money, money0, sectionTotals } from "@/lib/calc";
-import { MEASURES, TRADES, defaultMeasure, isMeasured, type Line, type Measures, type PriceItem, type Section, type Trade, type Unit } from "@/lib/types";
+import { MEASURES, TRADES, defaultMeasure, isMeasured, linkedMeasures, sumMeasures, type Line, type Measures, type PriceItem, type Section, type Trade, type Unit } from "@/lib/types";
 import { MeasureField, Stepper, TextArea } from "./ui";
 import LineSheet from "./LineSheet";
 import SectionIcon from "./SectionIcon";
@@ -72,52 +72,55 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
     isMeasured(unit) ? <MeasureField value={qty} unit={unit} label={label} onChange={onChange} /> : <Stepper value={qty} onChange={onChange} />;
 
   /**
-   * Tap-to-fill chips under a measured item. A tapped chip links the item to that measurement.
-   * Before an item is added and when its own measurement is entered, one large "+ Floor 100" button shows instead.
+   * Measurement chips under a measured item. Each chip is its own on/off switch and the ones that are on
+   * add up (Floor 500 + Walls 100 = 600 sq ft). Turning the last one off takes the item off the estimate.
+   * Before the item is added, its own measurement shows as a large "+ Floor 500 sq ft" button.
    */
-  const fillChips = (unit: Unit, line: Line | undefined, onChange: (v: number, m: keyof Measures) => void, auto?: keyof Measures) => {
-    if (!line && auto) {
-      const m = MEASURES.find((x) => x.key === auto)!;
-      const v = measures[auto]!;
-      return (
-        <span className="mt-1.5 flex">
-          <button
-            type="button"
-            onClick={() => onChange(v, auto)}
-            className="tap flex items-center gap-1 rounded-full bg-accent px-3.5 py-1.5 text-[15px] font-semibold text-white tabular-nums"
-          >
-            <Plus size={16} strokeWidth={2.75} /> {m.label} {v.toLocaleString()} {unit}
-          </button>
-        </span>
-      );
-    }
+  const fillChips = (unit: Unit, line: Line | undefined, onSet: (qty: number, keys: (keyof Measures)[]) => void, auto?: keyof Measures) => {
     const fills = fillsFor(unit);
     if (!fills.length) return null;
+    const on = line ? linkedMeasures(line) : [];
+    const toggle = (key: keyof Measures) => {
+      const keys = on.includes(key) ? on.filter((k) => k !== key) : [...on, key];
+      onSet(keys.length ? sumMeasures(keys, measures) : 0, keys);
+    };
     return (
       <span className="mt-1.5 flex flex-wrap gap-1.5">
         {fills.map((m) => {
-          const v = measures[m.key]!;
-          const on = line ? (line.measure ? line.measure === m.key : line.qty === v) : false;
-          // The chip in use turns the item back off when tapped again.
-          return on ? (
+          const v = measures[m.key]!.toLocaleString();
+          if (on.includes(m.key))
+            return (
+              <button
+                key={m.key}
+                type="button"
+                onClick={() => toggle(m.key)}
+                aria-label={`Stop using ${m.label} ${v}`}
+                title="Tap again to remove"
+                className="tap flex items-center gap-1 rounded-full bg-accent px-3 py-1.5 text-[15px] font-semibold text-white tabular-nums"
+              >
+                {m.label} {v} <X size={16} strokeWidth={2.75} />
+              </button>
+            );
+          if (!line && m.key === auto)
+            return (
+              <button
+                key={m.key}
+                type="button"
+                onClick={() => toggle(m.key)}
+                className="tap flex items-center gap-1 rounded-full bg-accent px-3.5 py-1.5 text-[15px] font-semibold text-white tabular-nums"
+              >
+                <Plus size={16} strokeWidth={2.75} /> {m.label} {v} {unit}
+              </button>
+            );
+          return (
             <button
               key={m.key}
               type="button"
-              onClick={() => onChange(0, m.key)}
-              aria-label={`Remove (using ${m.label} ${v.toLocaleString()})`}
-              title="Tap again to remove"
-              className="tap flex items-center gap-1 rounded-full bg-accent px-3 py-1.5 text-[15px] font-semibold text-white tabular-nums"
+              onClick={() => toggle(m.key)}
+              aria-label={`Add ${m.label} ${v}`}
+              className="tap flex items-center gap-1 rounded-full bg-fill px-3 py-1.5 text-[14px] font-semibold text-accent tabular-nums"
             >
-              {m.label} {v.toLocaleString()} <X size={16} strokeWidth={2.75} />
-            </button>
-          ) : (
-            <button
-              key={m.key}
-              type="button"
-              onClick={() => onChange(v, m.key)}
-              className="tap rounded-full bg-fill px-2.5 py-1 text-[13px] font-semibold text-accent tabular-nums"
-            >
-              {m.label} {v.toLocaleString()}
+              <Plus size={14} strokeWidth={2.75} /> {m.label} {v}
             </button>
           );
         })}
@@ -183,7 +186,7 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
       <div className="mx-4 mb-4 rounded-2xl bg-card p-4 md:mx-6">
         <div className="mb-3 flex items-baseline justify-between gap-3">
           <span className="text-[13px] font-semibold tracking-wide text-label-2 uppercase">Measurements</span>
-          <span className="text-[13px] text-label-3">Type 120 or 10x12 · tap a measurement on any item to use it</span>
+          <span className="text-[13px] text-label-3">Type 120 or 10x12 · tap Floor, Walls… on any item, they add up · tap again to remove</span>
         </div>
         <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 xl:grid-cols-5">
           {MEASURES.map((m) => (
@@ -214,8 +217,8 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
                   key={p.id}
                   onClick={() => {
                     const fill = autoFill(p) ?? fillsFor(p.unit)[0]?.key;
-                    if (l?.qty) setQty(estimateId, section.id, p, isMeasured(p.unit) ? l.qty : l.qty + 1, l.measure);
-                    else setQty(estimateId, section.id, p, fill ? measures[fill]! : 1, fill);
+                    if (l?.qty) setQty(estimateId, section.id, p, isMeasured(p.unit) ? l.qty : l.qty + 1, isMeasured(p.unit) ? linkedMeasures(l) : undefined);
+                    else setQty(estimateId, section.id, p, fill ? measures[fill]! : 1, fill ? [fill] : undefined);
                     setOpenTrades((s) => new Set(s).add(p.trade));
                     setSearch("");
                   }}
@@ -282,14 +285,14 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
                   {items.map((item) => {
                     const l = lineFor(item.id);
                     const qty = l?.qty ?? 0;
-                    const change = (v: number, m?: keyof Measures) => setQty(estimateId, section.id, item, v, m);
+                    const change = (v: number, keys?: (keyof Measures)[]) => setQty(estimateId, section.id, item, v, keys);
                     const auto = autoFill(item);
                     return (
                       <div key={item.id} className="relative flex items-center gap-3 px-4 py-2.5 after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:bg-sep last:after:hidden">
                         <div className="min-w-0 flex-1">
                           <button
                             className="block w-full text-left"
-                            onClick={() => (l ? setLineSheet({ open: true, line: l }) : auto && change(measures[auto]!, auto))}
+                            onClick={() => (l ? setLineSheet({ open: true, line: l }) : auto && change(measures[auto]!, [auto]))}
                             disabled={!l && !auto}
                           >
                             <span className={`block text-[16px] ${qty ? "font-semibold" : ""}`}>{l?.name ?? item.name}</span>
@@ -314,7 +317,7 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
                             {!l.priceItemId && " · custom"}
                           </span>
                         </button>
-                        {fillChips(l.unit, l, (v, m) => setLineQty(estimateId, section.id, l.id, v, m))}
+                        {fillChips(l.unit, l, (v, keys) => setLineQty(estimateId, section.id, l.id, v, keys))}
                       </div>
                       {control(l.unit, l.qty, (v) => setLineQty(estimateId, section.id, l.id, v), l.name)}
                     </div>

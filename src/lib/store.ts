@@ -3,7 +3,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { useEffect, useState } from "react";
-import type { Customer, Estimate, Line, Measures, PriceItem, Section, SectionTemplate, SendEvent, Settings, Trade } from "./types";
+import { linkedMeasures, sumMeasures, type Customer, type Estimate, type Line, type Measures, type PriceItem, type Section, type SectionTemplate, type SendEvent, type Settings, type Trade } from "./types";
 import { DEFAULT_SETTINGS, SEED_PRICE_ITEMS, SEED_TEMPLATES, SEED_UPGRADES, SEED_VERSION } from "./seed";
 
 export const uid = () =>
@@ -45,8 +45,8 @@ interface State {
   updateSection: (estimateId: string, sectionId: string, patch: Partial<Section>) => void;
   removeSection: (estimateId: string, sectionId: string) => void;
   duplicateSection: (estimateId: string, sectionId: string) => void;
-  setQty: (estimateId: string, sectionId: string, item: PriceItem, qty: number, measure?: keyof Measures) => void;
-  setLineQty: (estimateId: string, sectionId: string, lineId: string, qty: number, measure?: keyof Measures) => void;
+  setQty: (estimateId: string, sectionId: string, item: PriceItem, qty: number, linked?: (keyof Measures)[]) => void;
+  setLineQty: (estimateId: string, sectionId: string, lineId: string, qty: number, linked?: (keyof Measures)[]) => void;
   setMeasure: (estimateId: string, sectionId: string, key: keyof Measures, value: number) => void;
   updateLine: (estimateId: string, sectionId: string, lineId: string, patch: Partial<Line>) => void;
   addCustomLine: (estimateId: string, sectionId: string, line: Omit<Line, "id">) => void;
@@ -235,7 +235,7 @@ export const useStore = create<State>()(
         })),
 
       // Price is snapshotted from the price book the first time an item is added to a section.
-      setQty: (estimateId, sectionId, item, qty, measure) =>
+      setQty: (estimateId, sectionId, item, qty, linked) =>
         set((s) => ({
           estimates: mapEstimate(s.estimates, estimateId, (e) =>
             mapSection(e, sectionId, (sec) => {
@@ -243,7 +243,7 @@ export const useStore = create<State>()(
               const existing = sec.lines.find((l) => l.priceItemId === item.id);
               if (existing) {
                 if (q === 0) return { ...sec, lines: sec.lines.filter((l) => l.id !== existing.id) };
-                return { ...sec, lines: sec.lines.map((l) => (l.id === existing.id ? { ...l, qty: q, measure } : l)) };
+                return { ...sec, lines: sec.lines.map((l) => (l.id === existing.id ? { ...l, qty: q, linked, measure: undefined } : l)) };
               }
               if (q === 0) return sec;
               const line: Line = {
@@ -255,30 +255,35 @@ export const useStore = create<State>()(
                 unitPrice: item.unitPrice,
                 taxable: item.taxable,
                 qty: q,
-                measure,
+                linked,
               };
               return { ...sec, lines: [...sec.lines, line], notNeeded: sec.notNeeded.filter((t) => t !== item.trade) };
             }),
           ),
         })),
-      setLineQty: (estimateId, sectionId, lineId, qty, measure) =>
+      setLineQty: (estimateId, sectionId, lineId, qty, linked) =>
         set((s) => ({
           estimates: mapEstimate(s.estimates, estimateId, (e) =>
             mapSection(e, sectionId, (sec) => {
               const q = Math.max(0, Math.round(qty * 100) / 100);
               if (q === 0) return { ...sec, lines: sec.lines.filter((l) => l.id !== lineId) };
-              return { ...sec, lines: sec.lines.map((l) => (l.id === lineId ? { ...l, qty: q, measure } : l)) };
+              return { ...sec, lines: sec.lines.map((l) => (l.id === lineId ? { ...l, qty: q, linked, measure: undefined } : l)) };
             }),
           ),
         })),
-      // Changing a measurement moves every line that was filled from it. Clearing it leaves those lines as they are.
+      // Changing a measurement re-adds every line that uses it (Floor + Walls...). A line whose sum would be 0 is left as it is.
       setMeasure: (estimateId, sectionId, key, value) =>
         set((s) => ({
           estimates: mapEstimate(s.estimates, estimateId, (e) =>
             mapSection(e, sectionId, (sec) => {
               const v = Math.max(0, Math.round(value * 100) / 100);
               const measures = { ...(sec.measures ?? {}), [key]: v || undefined };
-              const lines = v > 0 ? sec.lines.map((l) => (l.measure === key ? { ...l, qty: v } : l)) : sec.lines;
+              const lines = sec.lines.map((l) => {
+                const keys = linkedMeasures(l);
+                if (!keys.includes(key)) return l;
+                const sum = sumMeasures(keys, measures);
+                return sum > 0 ? { ...l, qty: sum, linked: keys, measure: undefined } : l;
+              });
               return { ...sec, measures, lines };
             }),
           ),
@@ -289,7 +294,11 @@ export const useStore = create<State>()(
             mapSection(e, sectionId, (sec) => ({
               ...sec,
               lines: sec.lines.map((l) =>
-                l.id === lineId ? { ...l, ...patch, measure: patch.qty !== undefined && patch.qty !== l.qty ? undefined : l.measure } : l,
+                l.id === lineId
+                  ? patch.qty !== undefined && patch.qty !== l.qty
+                    ? { ...l, ...patch, linked: undefined, measure: undefined } // a typed qty unlinks the chips
+                    : { ...l, ...patch }
+                  : l,
               ),
             })),
           ),
