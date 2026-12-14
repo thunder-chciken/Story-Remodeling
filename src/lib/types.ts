@@ -83,6 +83,22 @@ export const MEASURES: { key: keyof Measures; label: string; unit: Unit }[] = [
   { key: "perimeter", label: "Perimeter / trim", unit: "lin ft" },
 ];
 
+/**
+ * The measurement an item is usually priced from, read from its name: floors, tile and floor demo use Floor,
+ * walls, drywall and siding use Walls, baseboard / crown / trim use Perimeter. Items with no room measurement
+ * (countertops, cabinets, casing, deck, fence) return undefined and are typed in.
+ */
+export function defaultMeasure(item: { unit: Unit; name: string }): keyof Measures | undefined {
+  const n = item.name.toLowerCase();
+  if (item.unit === "lin ft") return /baseboard|crown|trim|perimeter/.test(n) ? "perimeter" : undefined;
+  if (item.unit !== "sq ft") return undefined;
+  if (/ceiling/.test(n)) return "ceiling";
+  if (/\broof|shingle/.test(n)) return "roof"; // \b so "waterproofing" is not a roof
+  if (/wall|drywall|siding|backer|insulation|waterproof|prime|pressure wash/.test(n)) return "walls";
+  if (/floor|tile|lvp|carpet|laminate|vinyl|wood|subfloor|underlay|stone|marble|grout/.test(n)) return "floor";
+  return undefined;
+}
+
 /** Units entered as a measurement (typed number) instead of a +/- count. */
 export const isMeasured = (u: Unit) => u === "sq ft" || u === "lin ft";
 
