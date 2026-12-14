@@ -97,3 +97,13 @@ alter table team_activity enable row level security;
 
 grant select, insert, update, delete on public.team_users, public.team_sessions, public.team_activity to service_role;
 grant usage, select on sequence public.team_activity_id_seq to service_role;
+
+-- Invite-only accounts (email + password). The old PIN column is no longer used.
+alter table team_users alter column pin_hash drop not null;
+alter table team_users add column if not exists email text;
+alter table team_users add column if not exists password_hash text;
+alter table team_users add column if not exists invite_hash text;
+alter table team_users add column if not exists invite_expires_at timestamptz;
+alter table team_users add column if not exists invited_at timestamptz;
+alter table team_users add column if not exists joined_at timestamptz;
+notify pgrst, 'reload schema';

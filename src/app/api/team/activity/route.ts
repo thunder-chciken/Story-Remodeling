@@ -1,19 +1,15 @@
 import { handle, json } from "@/lib/schedule/server/api";
-import { deviceOf, placeOf, team, touchSession, userFromRequest } from "@/lib/team/server";
+import { deviceOf, isAdmin, memberFromRequest, placeOf, team } from "@/lib/team/server";
 import type { ActivityEvent } from "@/lib/team/types";
 
 const clip = (v: unknown, n: number) => String(v ?? "").slice(0, n);
 
-/**
- * Changes made in the app. Signed-in devices send their token (header, or in the body when the
- * page is closing). Before anyone has a login, changes are still recorded, marked "No login".
- */
+/** Changes made in the app, from a signed-in device (or the admin using the app). */
 export const POST = handle(async (req) => {
-  const body = (await req.json()) as { token?: string; events?: ActivityEvent[] };
+  const body = (await req.json()) as { events?: ActivityEvent[] };
   const events = Array.isArray(body.events) ? body.events.slice(0, 200) : [];
-  const me = await userFromRequest(req, body.token);
-  if (!me && (await team().listUsers()).length > 0) return json({ error: "signed-out" }, 401);
-  if (me) await touchSession(req, me.session);
+  const me = await memberFromRequest(req);
+  if (!me && !(await isAdmin(req))) return json({ error: "signed-out" }, 401);
   const device = me?.session.device ?? deviceOf(req);
   const place = placeOf(req) || me?.session.place || "";
   await team().addActivity(
@@ -24,7 +20,7 @@ export const POST = handle(async (req) => {
         return {
           at: Number.isFinite(at) && at <= Date.now() + 60_000 ? new Date(at).toISOString() : undefined,
           userId: me?.user.id ?? null,
-          userName: me?.user.name ?? "No login",
+          userName: me?.user.name ?? "Admin",
           sessionId: me?.session.id ?? null,
           device,
           place,

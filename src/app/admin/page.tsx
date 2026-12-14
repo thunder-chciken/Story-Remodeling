@@ -2,11 +2,15 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronLeft, LogOut, MapPin, MonitorSmartphone, RefreshCw, ShieldCheck, Trash2, UserPlus } from "lucide-react";
+import { Check, ChevronLeft, Copy, KeyRound, LogOut, Mail, MapPin, MonitorSmartphone, RefreshCw, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import type { ActivityEntry, TeamSession } from "@/lib/team/types";
-import { PIN_LENGTH } from "@/lib/team/types";
+import { INVITE_DAYS } from "@/lib/team/types";
+import { useStore } from "@/lib/store";
 
-type AdminUser = { id: string; name: string; createdAt: string; deletedAt: string | null };
+type AdminUser = {
+  id: string; name: string; email: string; createdAt: string; joinedAt: string | null;
+  invitedAt: string | null; inviteExpiresAt: string | null; deletedAt: string | null;
+};
 type Data = { hasPasscode: boolean; signedIn: boolean; users?: AdminUser[]; sessions?: TeamSession[]; activity?: ActivityEntry[] };
 type Tab = "changes" | "devices" | "users";
 
@@ -143,7 +147,7 @@ export default function AdminPage() {
           <Changes activity={activity} users={users} userFilter={userFilter} setUserFilter={changeFilter} loadMore={loadMore} noMore={noMore || activity.length < 300} />
         )}
         {tab === "devices" && <Devices sessions={data.sessions ?? []} nameOf={nameOf} reload={load} now={now} />}
-        {tab === "users" && <Users users={users} sessions={data.sessions ?? []} reload={load} />}
+        {tab === "users" && <Users users={users} sessions={data.sessions ?? []} reload={load} now={now} />}
       </div>
     </main>
   );
@@ -348,74 +352,135 @@ function Devices({ sessions, nameOf, reload, now }: { sessions: TeamSession[]; n
 
 // ---------- users ----------
 
-function Users({ users, sessions, reload }: { users: AdminUser[]; sessions: TeamSession[]; reload: () => void }) {
+type Ready = { user: AdminUser; link: string };
+
+/** Gmail's "new message" window, filled in: Matt only taps Send. */
+function gmailUrl(r: Ready, company: string) {
+  const first = r.user.name.split(" ")[0];
+  const reset = !!r.user.joinedAt;
+  const subject = reset ? `New password link for the ${company} app` : `Your invite to the ${company} estimate app`;
+  const body = reset
+    ? `Hi ${first},\n\nHere's a link to set a new password for the ${company} estimate app:\n\n${r.link}\n\nThe link works once and expires in ${INVITE_DAYS} days.\n`
+    : `Hi ${first},\n\nYou're invited to the ${company} estimate app. Tap this link to create your password and sign in:\n\n${r.link}\n\nThe link works once and expires in ${INVITE_DAYS} days. After that, sign in with ${r.user.email} and your password on any phone or tablet.\n`;
+  const q = new URLSearchParams({ view: "cm", fs: "1", to: r.user.email, su: subject, body });
+  return `https://mail.google.com/mail/?${q.toString()}`;
+}
+
+function InviteReady({ ready, onClose }: { ready: Ready; onClose: () => void }) {
+  const company = useStore((s) => s.settings.companyName) || "Story Remodeling";
+  const [copied, setCopied] = useState(false);
+  const reset = !!ready.user.joinedAt;
+  return (
+    <div className="mb-6 rounded-2xl bg-card p-4 ring-2 ring-accent">
+      <h2 className="mb-1 flex items-center gap-2 text-[19px] font-semibold">
+        <Mail size={22} className="text-accent" /> {reset ? "New-password link" : "Invite"} ready for {ready.user.name}
+      </h2>
+      <p className="mb-4 text-[16px] text-label-2">
+        Tap <b>Open in Gmail</b>, check it, then tap Send. It goes to <b>{ready.user.email}</b>. The link works once and expires in {INVITE_DAYS} days. Anyone with it can get in as {ready.user.name}, so send it only to them.
+      </p>
+      <div className="flex flex-wrap gap-3">
+        <a href={gmailUrl(ready, company)} target="_blank" rel="noopener noreferrer" className="tap flex h-12 items-center gap-2 rounded-xl bg-accent px-5 text-[17px] font-semibold text-white">
+          <Mail size={20} /> Open in Gmail
+        </a>
+        <button
+          onClick={async () => {
+            await navigator.clipboard.writeText(ready.link).catch(() => {});
+            setCopied(true);
+          }}
+          className="tap flex h-12 items-center gap-2 rounded-xl bg-fill px-5 text-[17px] font-medium text-blue"
+        >
+          {copied ? <Check size={20} /> : <Copy size={20} />} {copied ? "Copied" : "Copy link"}
+        </button>
+        <button onClick={onClose} className="tap h-12 rounded-xl px-4 text-[17px] font-medium text-label-2">
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Users({ users, sessions, reload, now }: { users: AdminUser[]; sessions: TeamSession[]; reload: () => void; now: number }) {
   const [name, setName] = useState("");
-  const [pin, setPin] = useState("");
+  const [email, setEmail] = useState("");
   const [msg, setMsg] = useState("");
-  const [editing, setEditing] = useState<string | null>(null);
-  const [newPin, setNewPin] = useState("");
+  const [ready, setReady] = useState<Ready | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const active = users.filter((u) => !u.deletedAt);
   const deleted = users.filter((u) => u.deletedAt);
   const field = "h-12 rounded-xl bg-fill px-4 text-[17px] outline-none focus:ring-2 focus:ring-accent";
-  const digits = (v: string) => v.replace(/\D/g, "").slice(0, PIN_LENGTH);
 
-  const add = async (e: React.FormEvent) => {
+  const invite = async (e: React.FormEvent) => {
     e.preventDefault();
-    const r = await api("/api/admin/users", { method: "POST", body: JSON.stringify({ name, pin }) });
-    if (!r.ok) return setMsg(r.d.message ?? "Couldn't add the user.");
-    setMsg(`Added ${name.trim()}. They tap their name on the app and type their PIN.`);
+    const r = await api("/api/admin/users", { method: "POST", body: JSON.stringify({ name, email }) });
+    if (!r.ok) return setMsg(r.d.message ?? "Couldn't make the invite.");
+    setMsg("");
+    setReady(r.d);
     setName("");
-    setPin("");
+    setEmail("");
     reload();
+  };
+
+  const newLink = async (u: AdminUser) => {
+    const r = await api("/api/admin/users", { method: "PATCH", body: JSON.stringify({ id: u.id }) });
+    if (r.ok) {
+      setReady(r.d);
+      reload();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else setMsg(r.d.message ?? "Couldn't make a new link.");
   };
 
   return (
     <section>
-      <form onSubmit={add} className="mb-6 rounded-2xl bg-card p-4">
-        <h2 className="mb-3 flex items-center gap-2 text-[19px] font-semibold">
-          <UserPlus size={22} /> Add a user
+      {ready && <InviteReady ready={ready} onClose={() => setReady(null)} />}
+
+      <form onSubmit={invite} className="mb-6 rounded-2xl bg-card p-4">
+        <h2 className="mb-1 flex items-center gap-2 text-[19px] font-semibold">
+          <UserPlus size={22} /> Invite someone
         </h2>
+        <p className="mb-3 text-[16px] text-label-2">The app is invite-only. People get in only through the link you email them.</p>
         <div className="flex flex-wrap gap-3">
-          <input aria-label="Name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} className={`${field} min-w-48 flex-1`} />
+          <input aria-label="Name" placeholder="Name" autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} className={`${field} min-w-40 flex-1`} />
           <input
-            aria-label={`${PIN_LENGTH}-digit PIN`}
-            placeholder={`${PIN_LENGTH}-digit PIN`}
-            inputMode="numeric"
+            aria-label="Email"
+            placeholder="Email"
+            type="email"
+            inputMode="email"
             autoComplete="off"
-            value={pin}
-            onChange={(e) => setPin(digits(e.target.value))}
-            className={`${field} w-40 tracking-widest`}
+            autoCapitalize="none"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className={`${field} min-w-56 flex-[1.4]`}
           />
-          <button disabled={!name.trim() || pin.length !== PIN_LENGTH} className="tap h-12 rounded-xl bg-accent px-6 text-[17px] font-semibold text-white disabled:opacity-40">
-            Add user
+          <button disabled={!name.trim() || !email.includes("@")} className="tap h-12 rounded-xl bg-accent px-6 text-[17px] font-semibold text-white disabled:opacity-40">
+            Create invite
           </button>
         </div>
-        {msg && <p className="mt-3 text-[16px] text-label-2">{msg}</p>}
-        {!active.length && (
-          <p className="mt-3 text-[16px] text-label-2">
-            Once you add the first user, every device asks &ldquo;Who&apos;s working?&rdquo; and each person signs in with their PIN.
-          </p>
-        )}
+        {msg && <p className="mt-3 text-[16px] font-semibold text-red">{msg}</p>}
       </form>
 
       {active.length > 0 && (
         <ul className="overflow-hidden rounded-2xl bg-card">
           {active.map((u) => {
             const devices = sessions.filter((s) => s.userId === u.id).length;
+            const expired = !u.joinedAt && (!u.inviteExpiresAt || Date.parse(u.inviteExpiresAt) < now);
             return (
               <li key={u.id} className="border-b border-sep px-4 py-4 last:border-0">
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-[19px] font-semibold">{u.name}</p>
-                    <p className="text-[15px] text-label-2">
-                      Added {day(u.createdAt)} · {devices ? `signed in on ${devices} ${devices === 1 ? "device" : "devices"}` : "not signed in"}
+                    <p className="truncate text-[16px] text-label-2">{u.email}</p>
+                    <p className={`text-[15px] ${u.joinedAt ? "text-label-2" : expired ? "text-red" : "text-orange"}`}>
+                      {u.joinedAt
+                        ? `Joined ${day(u.joinedAt)} · ${devices ? `signed in on ${devices} ${devices === 1 ? "device" : "devices"}` : "not signed in"}`
+                        : expired
+                          ? "Invite expired: make a new link"
+                          : `Invited ${day(u.invitedAt ?? u.createdAt)} · hasn't joined yet`}
                     </p>
                   </div>
-                  {editing !== u.id && confirm !== u.id && (
+                  {confirm !== u.id && (
                     <>
-                      <button onClick={() => (setEditing(u.id), setNewPin(""))} className="tap rounded-full bg-fill px-4 py-2 text-[16px] font-medium text-blue">
-                        Change PIN
+                      <button onClick={() => void newLink(u)} className="tap flex items-center gap-1.5 rounded-full bg-fill px-4 py-2 text-[16px] font-medium text-blue">
+                        {u.joinedAt ? <KeyRound size={17} /> : <Mail size={17} />} {u.joinedAt ? "New password link" : "New invite link"}
                       </button>
                       <button onClick={() => setConfirm(u.id)} className="tap flex items-center gap-1 rounded-full bg-fill px-4 py-2 text-[16px] font-medium text-red">
                         <Trash2 size={17} /> Delete
@@ -423,39 +488,10 @@ function Users({ users, sessions, reload }: { users: AdminUser[]; sessions: Team
                     </>
                   )}
                 </div>
-                {editing === u.id && (
-                  <div className="mt-3 flex flex-wrap items-center gap-3">
-                    <input
-                      aria-label="New PIN"
-                      placeholder={`New ${PIN_LENGTH}-digit PIN`}
-                      inputMode="numeric"
-                      autoComplete="off"
-                      autoFocus
-                      value={newPin}
-                      onChange={(e) => setNewPin(digits(e.target.value))}
-                      className={`${field} w-52 tracking-widest`}
-                    />
-                    <button onClick={() => setEditing(null)} className="tap rounded-full bg-fill px-4 py-2 text-[16px] font-medium">
-                      Cancel
-                    </button>
-                    <button
-                      disabled={newPin.length !== PIN_LENGTH}
-                      onClick={async () => {
-                        await api("/api/admin/users", { method: "PATCH", body: JSON.stringify({ id: u.id, pin: newPin }) });
-                        setEditing(null);
-                        reload();
-                      }}
-                      className="tap rounded-full bg-accent px-4 py-2 text-[16px] font-semibold text-white disabled:opacity-40"
-                    >
-                      Save PIN
-                    </button>
-                    <span className="w-full text-[15px] text-label-2">Saving a new PIN signs {u.name} out of every device.</span>
-                  </div>
-                )}
                 {confirm === u.id && (
                   <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-red/10 p-3">
                     <span className="flex-1 text-[16px]">
-                      Delete <b>{u.name}</b>? They&apos;re signed out everywhere and can&apos;t sign in again. Their past changes stay in the log.
+                      Delete <b>{u.name}</b>? They&apos;re signed out everywhere and their links stop working. Their past changes stay in the log.
                     </span>
                     <button onClick={() => setConfirm(null)} className="tap rounded-full bg-card px-4 py-2 text-[16px] font-medium">
                       Cancel
@@ -464,6 +500,7 @@ function Users({ users, sessions, reload }: { users: AdminUser[]; sessions: Team
                       onClick={async () => {
                         await api(`/api/admin/users?id=${encodeURIComponent(u.id)}`, { method: "DELETE" });
                         setConfirm(null);
+                        if (ready?.user.id === u.id) setReady(null);
                         reload();
                       }}
                       className="tap rounded-full bg-red px-4 py-2 text-[16px] font-semibold text-white"

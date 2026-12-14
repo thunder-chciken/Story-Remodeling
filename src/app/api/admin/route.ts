@@ -15,7 +15,10 @@ export const GET = handle(async (req) => {
   return json({
     hasPasscode,
     signedIn: true,
-    users: users.map((u) => ({ id: u.id, name: u.name, createdAt: u.createdAt, deletedAt: u.deletedAt ?? null })),
+    users: users.map((u) => ({
+      id: u.id, name: u.name, email: u.email, createdAt: u.createdAt, joinedAt: u.joinedAt ?? null,
+      invitedAt: u.invitedAt ?? null, inviteExpiresAt: u.inviteExpiresAt ?? null, deletedAt: u.deletedAt ?? null,
+    })),
     sessions: sessions.map(({ tokenHash: _t, ...s }) => (void _t, s)),
     activity,
   });

@@ -36,8 +36,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   // Phones: bottom tabs only on top-level screens. Tablets: sidebar always.
   const topLevel = tabs.some((t) => t.href === path);
 
-  // The admin dashboard has its own passcode screen and no app chrome.
-  if (path.startsWith("/admin")) return <>{children}</>;
+  // Sign-in, invite and admin pages stand on their own: no app chrome, no sign-in check.
+  if (["/admin", "/login", "/invite"].some((p) => path === p || path.startsWith(`${p}/`))) return <>{children}</>;
 
   if (!hydrated) return <div className="min-h-dvh" aria-busy="true" />;
 

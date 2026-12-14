@@ -4,69 +4,50 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { ActivityEvent } from "./types";
 
-/** Who is signed in on this device. */
+/** Who is signed in on this device (the sign-in itself is an httpOnly cookie the server sets). */
 interface TeamState {
-  token: string | null;
   user: { id: string; name: string } | null;
   /** Changes not yet sent to the server (kept if the device is offline). */
   queue: (ActivityEvent & { key: string })[];
-  setSession: (token: string | null, user: { id: string; name: string } | null) => void;
 }
 
 export const useTeam = create<TeamState>()(
   persist(
-    (set) => ({
-      token: null,
-      user: null,
-      queue: [],
-      setSession: (token, user) => set({ token, user }),
-    }),
-    { name: "story-remodeling-team" },
+    () => ({ user: null, queue: [] }) as TeamState,
+    { name: "story-remodeling-team", partialize: (s) => ({ user: s.user, queue: s.queue }) },
   ),
 );
 
-const authHeaders = (): Record<string, string> => {
-  const t = useTeam.getState().token;
-  return t ? { authorization: `Bearer ${t}`, "content-type": "application/json" } : { "content-type": "application/json" };
-};
+const JSON_HEADERS = { "content-type": "application/json" };
 
-export async function fetchTeam(): Promise<{ enabled: boolean; users: { id: string; name: string }[] }> {
-  const r = await fetch("/api/team", { cache: "no-store" });
-  if (!r.ok) throw new Error("team");
-  return r.json();
-}
-
-export async function signIn(userId: string, pin: string): Promise<{ ok: true } | { ok: false; message: string }> {
-  const r = await fetch("/api/team/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ userId, pin }) });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) return { ok: false, message: d.message ?? "Couldn't sign in. Check the internet connection." };
-  useTeam.getState().setSession(d.token, d.user);
-  return { ok: true };
+/** Leave the app: back to the sign-in page. */
+export async function goToLogin(endSession = true) {
+  if (endSession) await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+  useTeam.setState({ user: null, queue: [] });
+  window.location.replace("/login");
 }
 
 export async function signOut() {
-  await flushActivity();
-  await fetch("/api/team/logout", { method: "POST", headers: authHeaders() }).catch(() => {});
-  useTeam.getState().setSession(null, null);
+  await flushActivity(true);
+  await goToLogin();
 }
 
-/** Returns false only when the server says this device is no longer signed in (deleted user, signed out by admin). */
-export async function ping(): Promise<boolean> {
-  if (!useTeam.getState().token) return true;
+/**
+ * Is this device still signed in? "out" when the server says no (signed out by the admin,
+ * user deleted, new password set elsewhere); "offline" when the server can't be reached,
+ * so the app keeps working in the field.
+ */
+export async function ping(): Promise<"ok" | "out" | "offline"> {
   try {
-    const r = await fetch("/api/team/ping", { method: "POST", headers: authHeaders() });
-    if (r.status === 401) {
-      useTeam.getState().setSession(null, null);
-      return false;
-    }
-    if (r.ok) {
-      const d = await r.json();
-      if (d.user) useTeam.setState({ user: d.user });
-    }
+    const r = await fetch("/api/team/ping", { method: "POST", signal: AbortSignal.timeout(5000) });
+    if (r.status === 401) return "out";
+    if (!r.ok) return "offline";
+    const d = await r.json();
+    if (d.user) useTeam.setState({ user: d.user });
+    return "ok";
   } catch {
-    // Offline: keep working; try again later.
+    return "offline";
   }
-  return true;
 }
 
 // ---------- change log ----------
@@ -94,7 +75,7 @@ function scheduleFlush() {
 }
 
 export async function flushActivity(closing = false) {
-  const { queue, token } = useTeam.getState();
+  const { queue } = useTeam.getState();
   if (!queue.length || flushing) return;
   // Leave the newest line a moment in case more typing merges into it, unless the page is closing.
   const ready = closing ? queue : queue.filter((q) => Date.now() - Date.parse(q.at) > 3000);
@@ -103,15 +84,14 @@ export async function flushActivity(closing = false) {
   try {
     const r = await fetch("/api/team/activity", {
       method: "POST",
-      headers: authHeaders(),
+      headers: JSON_HEADERS,
       keepalive: closing,
-      body: JSON.stringify({ token, events: ready.map(({ key: _k, ...e }) => (void _k, e)) }),
+      body: JSON.stringify({ events: ready.map(({ key: _k, ...e }) => (void _k, e)) }),
     });
     if (r.ok || r.status === 401 || r.status === 400) {
       const sent = new Set(ready);
       useTeam.setState((s) => ({ queue: s.queue.filter((q) => !sent.has(q)) }));
     }
-    if (r.status === 401) useTeam.getState().setSession(null, null);
   } catch {
     // Offline: keep the queue and retry.
   } finally {

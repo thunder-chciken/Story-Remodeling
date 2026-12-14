@@ -25,6 +25,6 @@ export const POST = handle(async (req) => {
 
   const c = await adminCookie();
   const res = NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
-  res.cookies.set(c.name, c.value, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/", maxAge: c.maxAge });
+  res.cookies.set(c.name, c.value, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: c.maxAge });
   return res;
 });

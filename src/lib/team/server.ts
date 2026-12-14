@@ -8,13 +8,13 @@ import { getStore } from "@/lib/schedule/server/store";
 import type { ActivityEntry, TeamSession, TeamUser } from "./types";
 
 /**
- * Team logins and the change log.
+ * Team accounts (invite-only, email + password) and the change log.
  *  - Supabase tables team_users / team_sessions / team_activity (supabase/schema.sql)
  *  - a JSON file in .data/team.json (local development only)
  * The admin passcode hash and cookie secret live in schedule_config via getStore().
  */
 
-type UserRow = TeamUser & { pinHash: string; deletedAt?: string | null };
+export type UserRow = TeamUser & { passwordHash?: string | null; inviteHash?: string | null; deletedAt?: string | null };
 type SessionRow = TeamSession & { tokenHash: string };
 export type NewActivity = Omit<ActivityEntry, "id" | "at"> & { at?: string };
 
@@ -36,12 +36,18 @@ function supabaseTeam(url: string, key: string): TeamStore {
     if (r.error) throw new Error((r.error as { message?: string }).message ?? "Database error");
     return r;
   };
-  type U = { id: string; name: string; pin_hash: string; created_at: string; deleted_at: string | null };
+  type U = {
+    id: string; name: string; email: string | null; password_hash: string | null; invite_hash: string | null;
+    invite_expires_at: string | null; invited_at: string | null; joined_at: string | null; created_at: string; deleted_at: string | null;
+  };
   type S = {
     id: string; user_id: string; token_hash: string; device: string; place: string;
     created_at: string; last_seen_at: string; ended_at: string | null; end_reason: string | null;
   };
-  const toUser = (r: U): UserRow => ({ id: r.id, name: r.name, pinHash: r.pin_hash, createdAt: r.created_at, deletedAt: r.deleted_at });
+  const toUser = (r: U): UserRow => ({
+    id: r.id, name: r.name, email: r.email ?? "", passwordHash: r.password_hash, inviteHash: r.invite_hash,
+    inviteExpiresAt: r.invite_expires_at, invitedAt: r.invited_at, joinedAt: r.joined_at, createdAt: r.created_at, deletedAt: r.deleted_at,
+  });
   const toSession = (r: S): SessionRow => ({
     id: r.id, userId: r.user_id, tokenHash: r.token_hash, device: r.device, place: r.place,
     createdAt: r.created_at, lastSeenAt: r.last_seen_at, endedAt: r.ended_at, endReason: r.end_reason,
@@ -57,7 +63,11 @@ function supabaseTeam(url: string, key: string): TeamStore {
       return data ? toUser(data as U) : null;
     },
     async putUser(u) {
-      ok(await db.from("team_users").upsert({ id: u.id, name: u.name, pin_hash: u.pinHash, created_at: u.createdAt, deleted_at: u.deletedAt ?? null }));
+      ok(await db.from("team_users").upsert({
+        id: u.id, name: u.name, email: u.email, password_hash: u.passwordHash ?? null, invite_hash: u.inviteHash ?? null,
+        invite_expires_at: u.inviteExpiresAt ?? null, invited_at: u.invitedAt ?? null, joined_at: u.joinedAt ?? null,
+        created_at: u.createdAt, deleted_at: u.deletedAt ?? null,
+      }));
     },
     async listSessions(activeOnly) {
       let q = db.from("team_sessions").select("*").order("last_seen_at", { ascending: false }).limit(200);
@@ -218,22 +228,58 @@ export function placeOf(req: NextRequest): string {
   return [city, country === "US" ? region : [region, country].filter(Boolean).join(" ")].filter(Boolean).join(", ");
 }
 
-// ---------- user logins ----------
+// ---------- signed-in devices (cookie) ----------
 
-/** The signed-in team member for this request (Bearer token), or null. Updates "last seen". */
-export async function userFromRequest(req: NextRequest, token?: string) {
-  const t = token ?? req.headers.get("authorization")?.replace(/^Bearer /, "");
+const SESSION_COOKIE = "sr_session";
+export const SESSION_COOKIE_NAME = SESSION_COOKIE;
+
+/** Stays signed in on the device until they sign out or the admin signs the device out. */
+export const sessionCookieOptions = () => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax" as const,
+  path: "/",
+  maxAge: 400 * 86_400,
+});
+
+/** The signed-in team member for this request (session cookie), or null. */
+export async function memberFromRequest(req: NextRequest) {
+  const t = req.cookies.get(SESSION_COOKIE)?.value;
   if (!t) return null;
   const s = await team().sessionByToken(sha256(t));
   if (!s || s.endedAt) return null;
   const u = await team().getUser(s.userId);
-  if (!u || u.deletedAt) return null;
+  if (!u || u.deletedAt || !u.passwordHash) return null;
   return { user: u, session: s };
+}
+
+/** Starts a session on this device and logs it. Returns the cookie value. */
+export async function startSession(req: NextRequest, user: UserRow, action: string): Promise<string> {
+  const token = newToken();
+  const at = new Date().toISOString();
+  const session = { id: newId(), userId: user.id, tokenHash: sha256(token), device: deviceOf(req), place: placeOf(req), createdAt: at, lastSeenAt: at };
+  await team().putSession(session);
+  await team().addActivity([{ userId: user.id, userName: user.name, sessionId: session.id, device: session.device, place: session.place, action, target: "", detail: "" }]);
+  return token;
 }
 
 export async function touchSession(req: NextRequest, s: SessionRow) {
   await team().putSession({ ...s, lastSeenAt: new Date().toISOString(), device: deviceOf(req), place: placeOf(req) || s.place });
 }
+
+export const normEmail = (e: unknown) => String(e ?? "").trim().toLowerCase().slice(0, 200);
+export const emailOk = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+
+/** The account an invite / new-password link belongs to, if the link is still good. */
+export async function userByInvite(token: unknown) {
+  if (typeof token !== "string" || token.length < 20 || token.length > 100) return null;
+  const h = sha256(token);
+  const u = (await team().listUsers()).find((x) => x.inviteHash === h);
+  if (!u || !u.inviteExpiresAt || Date.parse(u.inviteExpiresAt) < Date.now()) return null;
+  return u;
+}
+
+export const clientIp = (req: NextRequest) => (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "local";
 
 // ---------- admin ----------
 
@@ -266,11 +312,12 @@ export async function isAdmin(req: NextRequest): Promise<boolean> {
 export const ADMIN_COOKIE_NAME = ADMIN_COOKIE;
 
 /**
- * Guess limit: call before checking a PIN / passcode. Counts the try and returns true once
- * more than 5 tries were made in 15 minutes (the guess is then refused unchecked).
+ * Guess limit: call before checking a password / passcode. Counts the try and returns true once
+ * more than `max` tries were made in 15 minutes (the guess is then refused unchecked).
  * A correct guess calls clearTries, so only wrong guesses add up.
  */
-export async function tooManyTries(key: string): Promise<boolean> {
-  return (await getStore().incr(`tries:${key}`, 15 * 60)) > 5;
+export async function tooManyTries(key: string, max = 5): Promise<boolean> {
+  return (await getStore().incr(`tries:${key}`, 15 * 60)) > max;
 }
 export const clearTries = (key: string) => getStore().del(`tries:${key}`);
+export const clearIp = (req: NextRequest) => clearTries(`login-ip:${clientIp(req)}`);

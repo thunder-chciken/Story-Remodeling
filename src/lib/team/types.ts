@@ -1,8 +1,14 @@
-/** A person who can sign in to the app with their name + 4-digit PIN. */
+/** A person who can use the app. They join through an invite link the admin sends them. */
 export interface TeamUser {
   id: string;
   name: string;
+  email: string;
   createdAt: string;
+  /** When they opened their invite and created a password (null = invite not used yet). */
+  joinedAt?: string | null;
+  /** When the latest invite / new-password link was made, and when it stops working. */
+  invitedAt?: string | null;
+  inviteExpiresAt?: string | null;
 }
 
 /** One signed-in device. */
@@ -39,4 +45,5 @@ export interface ActivityEvent {
   detail: string;
 }
 
-export const PIN_LENGTH = 4;
+export const PASSWORD_MIN = 8;
+export const INVITE_DAYS = 7;
