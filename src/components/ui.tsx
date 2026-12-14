@@ -179,7 +179,12 @@ export function Stepper({ value, onChange, step = 1 }: { value: number; onChange
           inputMode="decimal"
           className="h-8 w-14 rounded-md bg-white text-center text-label outline-none"
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            // Update the total as you type; a blank or 0 is applied when you leave the box.
+            const n = parseFloat(e.target.value);
+            if (Number.isFinite(n) && n > 0) onChange(n);
+          }}
           onBlur={commit}
           onKeyDown={(e) => e.key === "Enter" && commit()}
           aria-label="Quantity"
@@ -244,7 +249,12 @@ export function MeasureField({
         enterKeyHint="done"
         value={shown}
         placeholder="0"
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          // Update the total as you type; a blank or 0 is applied when you leave the box.
+          const n = parseMeasure(e.target.value);
+          if (!Number.isNaN(n) && n > 0) onChange(n);
+        }}
         onFocus={(e) => e.currentTarget.select()}
         onBlur={commit}
         onKeyDown={(e) => {

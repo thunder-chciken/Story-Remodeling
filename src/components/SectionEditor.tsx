@@ -24,7 +24,7 @@ export function reviewedCount(section: Section, trades: Trade[]) {
 export default function SectionEditor({ estimateId, section, onDeleted }: { estimateId: string; section: Section; onDeleted: () => void }) {
   const priceItems = useStore((s) => s.priceItems);
   const templates = useStore((s) => s.templates);
-  const { setQty, setLineQty, updateLine, addCustomLine, toggleNotNeeded, updateSection, removeSection, duplicateSection } = useStore.getState();
+  const { setQty, setLineQty, setMeasure: storeSetMeasure, updateLine, addCustomLine, toggleNotNeeded, updateSection, removeSection, duplicateSection } = useStore.getState();
 
   const tpl = templates.find((t) => t.id === section.templateId);
   const itemById = useMemo(() => new Map(priceItems.map((p) => [p.id, p])), [priceItems]);
@@ -57,7 +57,7 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
 
   const lineFor = (itemId: string) => section.lines.find((l) => l.priceItemId === itemId);
   const measures: Measures = section.measures ?? {};
-  const setMeasure = (key: keyof Measures, v: number) => updateSection(estimateId, section.id, { measures: { ...measures, [key]: v || undefined } });
+  const setMeasure = (key: keyof Measures, v: number) => storeSetMeasure(estimateId, section.id, key, v);
   /** Measurements that can fill an item of this unit, e.g. Floor 120 for a sq ft item. */
   const fillsFor = (unit: Unit) => (isMeasured(unit) ? MEASURES.filter((m) => m.unit === unit && (measures[m.key] ?? 0) > 0) : []);
 
@@ -65,20 +65,20 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
   const control = (unit: Unit, qty: number, onChange: (v: number) => void, label: string) =>
     isMeasured(unit) ? <MeasureField value={qty} unit={unit} label={label} onChange={onChange} /> : <Stepper value={qty} onChange={onChange} />;
 
-  /** Tap-to-fill chips under a measured item. */
-  const fillChips = (unit: Unit, qty: number, onChange: (v: number) => void) => {
+  /** Tap-to-fill chips under a measured item. A tapped chip links the item to that measurement. */
+  const fillChips = (unit: Unit, line: Line | undefined, onChange: (v: number, m: keyof Measures) => void) => {
     const fills = fillsFor(unit);
     if (!fills.length) return null;
     return (
       <span className="mt-1.5 flex flex-wrap gap-1.5">
         {fills.map((m) => {
           const v = measures[m.key]!;
-          const on = qty === v;
+          const on = line ? (line.measure ? line.measure === m.key : line.qty === v) : false;
           return (
             <button
               key={m.key}
               type="button"
-              onClick={() => onChange(v)}
+              onClick={() => onChange(v, m.key)}
               className={`tap rounded-full px-2.5 py-1 text-[13px] font-semibold tabular-nums ${on ? "bg-accent text-white" : "bg-fill text-accent"}`}
             >
               {m.label} {v.toLocaleString()}
@@ -178,7 +178,8 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
                   key={p.id}
                   onClick={() => {
                     const fill = fillsFor(p.unit)[0];
-                    setQty(estimateId, section.id, p, l?.qty ? (isMeasured(p.unit) ? l.qty : l.qty + 1) : fill ? measures[fill.key]! : 1);
+                    if (l?.qty) setQty(estimateId, section.id, p, isMeasured(p.unit) ? l.qty : l.qty + 1, l.measure);
+                    else setQty(estimateId, section.id, p, fill ? measures[fill.key]! : 1, fill?.key);
                     setOpenTrades((s) => new Set(s).add(p.trade));
                     setSearch("");
                   }}
@@ -245,7 +246,7 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
                   {items.map((item) => {
                     const l = lineFor(item.id);
                     const qty = l?.qty ?? 0;
-                    const change = (v: number) => setQty(estimateId, section.id, item, v);
+                    const change = (v: number, m?: keyof Measures) => setQty(estimateId, section.id, item, v, m);
                     return (
                       <div key={item.id} className="relative flex items-center gap-3 px-4 py-2.5 after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:bg-sep last:after:hidden">
                         <div className="min-w-0 flex-1">
@@ -256,9 +257,9 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
                               {qty > 0 && <span className="font-semibold text-label"> · {money(lineTotal(l!))}</span>}
                             </span>
                           </button>
-                          {fillChips(item.unit, qty, change)}
+                          {fillChips(item.unit, l, change)}
                         </div>
-                        {control(item.unit, qty, change, item.name)}
+                        {control(item.unit, qty, (v) => change(v), item.name)}
                       </div>
                     );
                   })}
@@ -272,7 +273,7 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
                             {!l.priceItemId && " · custom"}
                           </span>
                         </button>
-                        {fillChips(l.unit, l.qty, (v) => setLineQty(estimateId, section.id, l.id, v))}
+                        {fillChips(l.unit, l, (v, m) => setLineQty(estimateId, section.id, l.id, v, m))}
                       </div>
                       {control(l.unit, l.qty, (v) => setLineQty(estimateId, section.id, l.id, v), l.name)}
                     </div>

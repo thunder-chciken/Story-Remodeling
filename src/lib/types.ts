@@ -52,6 +52,8 @@ export interface Line {
   unitPrice: number;
   taxable: boolean;
   qty: number;
+  /** Set when the qty came from a section measurement chip; the line then follows that measurement. */
+  measure?: keyof Measures;
 }
 
 export interface Section {
