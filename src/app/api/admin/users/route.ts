@@ -8,7 +8,7 @@ const log = (action: string, target: string, detail = "") =>
 
 const publicUser = (u: UserRow) => ({
   id: u.id, name: u.name, email: u.email, createdAt: u.createdAt, joinedAt: u.joinedAt ?? null,
-  invitedAt: u.invitedAt ?? null, inviteExpiresAt: u.inviteExpiresAt ?? null, deletedAt: u.deletedAt ?? null,
+  invitedAt: u.invitedAt ?? null, inviteExpiresAt: u.inviteExpiresAt ?? null, approvedAt: u.approvedAt ?? null, deletedAt: u.deletedAt ?? null,
 });
 
 /** A fresh one-time link for this person; it replaces any earlier link. */
@@ -35,12 +35,22 @@ export const POST = handle(async (req) => {
   return json({ user: publicUser(user), link });
 });
 
-/** New link for an existing person (?id=): a fresh invite, or a way to set a new password. */
+/**
+ * { id, action: "approve" } lets someone in after they used their link.
+ * { id } makes a new link: a fresh invite, or a way to set a new password.
+ */
 export const PATCH = handle(async (req) => {
   if (!(await isAdmin(req))) return json({ error: "admin" }, 401);
-  const { id } = (await req.json()) as { id?: string };
+  const { id, action } = (await req.json()) as { id?: string; action?: string };
   const u = id ? await team().getUser(id) : null;
   if (!u || u.deletedAt) return json({ error: "user", message: "User not found." }, 404);
+  if (action === "approve") {
+    if (!u.passwordHash) return json({ error: "user", message: `${u.name} hasn't used their link yet.` }, 409);
+    const user = { ...u, approvedAt: new Date().toISOString() };
+    await team().putUser(user);
+    await log("Approved", u.name, u.email);
+    return json({ user: publicUser(user) });
+  }
   const { user, link } = await newLink(req, u);
   await log(u.joinedAt ? "Made a new-password link" : "Made a new invite link", u.name, u.email);
   return json({ user: publicUser(user), link });

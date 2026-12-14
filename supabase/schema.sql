@@ -107,3 +107,10 @@ alter table team_users add column if not exists invite_expires_at timestamptz;
 alter table team_users add column if not exists invited_at timestamptz;
 alter table team_users add column if not exists joined_at timestamptz;
 notify pgrst, 'reload schema';
+
+-- The admin approves each account after its link is used.
+alter table team_users add column if not exists approved_at timestamptz;
+-- Matt's own account was made before approvals existed (he joined 2026-12-14 20:06 UTC).
+-- (invited_at check: a later new-password link must still need approval, so this never re-approves.)
+update team_users set approved_at = joined_at where approved_at is null and joined_at < '2026-12-14T20:07:00Z' and invited_at < '2026-12-14T20:07:00Z';
+notify pgrst, 'reload schema';

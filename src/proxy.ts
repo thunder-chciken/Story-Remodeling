@@ -6,10 +6,12 @@ import { ADMIN_COOKIE_NAME, isAdmin, memberFromRequest, SESSION_COOKIE_NAME } fr
  *  - pages send you to /login
  *  - server routes answer 401
  * Open to everyone: the sign-in and invite pages, the admin page (it asks for the passcode),
- * the admin routes (each checks the passcode cookie itself) and the alert timer (its own key).
+ * the admin routes (each checks the passcode cookie itself), the alert timer (its own key) and
+ * the sign-in check (ping).
  */
 const OPEN_PAGES = ["/login", "/invite", "/admin"];
-const OPEN_API = ["/api/auth/", "/api/admin/", "/api/schedule/cron"];
+// /api/team/ping checks the sign-in itself, so it can tell "waiting for approval" apart from "signed out".
+const OPEN_API = ["/api/auth/", "/api/admin/", "/api/schedule/cron", "/api/team/ping"];
 
 const under = (p: string, base: string) => p === base.replace(/\/$/, "") || p.startsWith(base.endsWith("/") ? base : `${base}/`);
 

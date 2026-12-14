@@ -33,14 +33,15 @@ export async function signOut() {
 }
 
 /**
- * Is this device still signed in? "out" when the server says no (signed out by the admin,
+ * Is this device still signed in? "pending" when the admin hasn't approved the account yet; "out" when the server says no (signed out by the admin,
  * user deleted, new password set elsewhere); "offline" when the server can't be reached,
  * so the app keeps working in the field.
  */
-export async function ping(): Promise<"ok" | "out" | "offline"> {
+export async function ping(): Promise<"ok" | "out" | "pending" | "offline"> {
   try {
     const r = await fetch("/api/team/ping", { method: "POST", signal: AbortSignal.timeout(5000) });
     if (r.status === 401) return "out";
+    if (r.status === 403) return "pending";
     if (!r.ok) return "offline";
     const d = await r.json();
     if (d.user) useTeam.setState({ user: d.user });

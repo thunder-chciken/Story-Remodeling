@@ -38,7 +38,7 @@ function supabaseTeam(url: string, key: string): TeamStore {
   };
   type U = {
     id: string; name: string; email: string | null; password_hash: string | null; invite_hash: string | null;
-    invite_expires_at: string | null; invited_at: string | null; joined_at: string | null; created_at: string; deleted_at: string | null;
+    invite_expires_at: string | null; invited_at: string | null; joined_at: string | null; approved_at: string | null; created_at: string; deleted_at: string | null;
   };
   type S = {
     id: string; user_id: string; token_hash: string; device: string; place: string;
@@ -46,7 +46,7 @@ function supabaseTeam(url: string, key: string): TeamStore {
   };
   const toUser = (r: U): UserRow => ({
     id: r.id, name: r.name, email: r.email ?? "", passwordHash: r.password_hash, inviteHash: r.invite_hash,
-    inviteExpiresAt: r.invite_expires_at, invitedAt: r.invited_at, joinedAt: r.joined_at, createdAt: r.created_at, deletedAt: r.deleted_at,
+    inviteExpiresAt: r.invite_expires_at, invitedAt: r.invited_at, joinedAt: r.joined_at, approvedAt: r.approved_at, createdAt: r.created_at, deletedAt: r.deleted_at,
   });
   const toSession = (r: S): SessionRow => ({
     id: r.id, userId: r.user_id, tokenHash: r.token_hash, device: r.device, place: r.place,
@@ -65,7 +65,7 @@ function supabaseTeam(url: string, key: string): TeamStore {
     async putUser(u) {
       ok(await db.from("team_users").upsert({
         id: u.id, name: u.name, email: u.email, password_hash: u.passwordHash ?? null, invite_hash: u.inviteHash ?? null,
-        invite_expires_at: u.inviteExpiresAt ?? null, invited_at: u.invitedAt ?? null, joined_at: u.joinedAt ?? null,
+        invite_expires_at: u.inviteExpiresAt ?? null, invited_at: u.invitedAt ?? null, joined_at: u.joinedAt ?? null, approved_at: u.approvedAt ?? null,
         created_at: u.createdAt, deleted_at: u.deletedAt ?? null,
       }));
     },
@@ -242,8 +242,8 @@ export const sessionCookieOptions = () => ({
   maxAge: 400 * 86_400,
 });
 
-/** The signed-in team member for this request (session cookie), or null. */
-export async function memberFromRequest(req: NextRequest) {
+/** This device's session, approved or not (session cookie), or null. */
+export async function sessionFromRequest(req: NextRequest) {
   const t = req.cookies.get(SESSION_COOKIE)?.value;
   if (!t) return null;
   const s = await team().sessionByToken(sha256(t));
@@ -251,6 +251,12 @@ export async function memberFromRequest(req: NextRequest) {
   const u = await team().getUser(s.userId);
   if (!u || u.deletedAt || !u.passwordHash) return null;
   return { user: u, session: s };
+}
+
+/** The signed-in team member for this request, or null. Accounts the admin hasn't approved yet don't count. */
+export async function memberFromRequest(req: NextRequest) {
+  const me = await sessionFromRequest(req);
+  return me?.user.approvedAt ? me : null;
 }
 
 /** Starts a session on this device and logs it. Returns the cookie value. */

@@ -9,7 +9,7 @@ import { useStore } from "@/lib/store";
 
 type AdminUser = {
   id: string; name: string; email: string; createdAt: string; joinedAt: string | null;
-  invitedAt: string | null; inviteExpiresAt: string | null; deletedAt: string | null;
+  invitedAt: string | null; inviteExpiresAt: string | null; approvedAt: string | null; deletedAt: string | null;
 };
 type Data = { hasPasscode: boolean; signedIn: boolean; users?: AdminUser[]; sessions?: TeamSession[]; activity?: ActivityEntry[] };
 type Tab = "changes" | "devices" | "users";
@@ -79,6 +79,7 @@ export default function AdminPage() {
 
   const users = data.users ?? [];
   const active = users.filter((u) => !u.deletedAt);
+  const waiting = active.filter((u) => u.joinedAt && !u.approvedAt).length;
   const nameOf = (id: string) => users.find((u) => u.id === id)?.name ?? "Deleted user";
   const activity = [...(data.activity ?? []), ...more];
 
@@ -120,6 +121,11 @@ export default function AdminPage() {
         <p className="mb-5 text-[17px] text-label-2">
           {active.length} {active.length === 1 ? "user" : "users"} · {data.sessions?.length ?? 0} signed-in {data.sessions?.length === 1 ? "device" : "devices"}
         </p>
+        {waiting > 0 && tab !== "users" && (
+          <button onClick={() => setTab("users")} className="tap mb-5 w-full rounded-2xl bg-orange/15 px-4 py-3 text-left text-[17px] font-semibold text-[#b25e00]">
+            {waiting} {waiting === 1 ? "person is" : "people are"} waiting for your approval. Tap to review.
+          </button>
+        )}
 
         <div className="mb-5 grid grid-cols-3 gap-1 rounded-2xl bg-[#e3e3e8] p-1" role="tablist">
           {(
@@ -137,6 +143,7 @@ export default function AdminPage() {
               className={`tap rounded-xl py-3 text-[17px] font-semibold ${tab === k ? "bg-card shadow-sm" : "text-label-2"}`}
             >
               {label}
+              {k === "users" && waiting > 0 && <span className="ml-2 rounded-full bg-orange px-2 py-0.5 text-[14px] text-white">{waiting}</span>}
             </button>
           ))}
         </div>
@@ -376,7 +383,7 @@ function InviteReady({ ready, onClose }: { ready: Ready; onClose: () => void }) 
         <Mail size={22} className="text-accent" /> {reset ? "New-password link" : "Invite"} ready for {ready.user.name}
       </h2>
       <p className="mb-4 text-[16px] text-label-2">
-        Tap <b>Open in Gmail</b>, check it, then tap Send. It goes to <b>{ready.user.email}</b>. The link works once and expires in {INVITE_DAYS} days. Anyone with it can get in as {ready.user.name}, so send it only to them.
+        Tap <b>Open in Gmail</b>, check it, then tap Send. It goes to <b>{ready.user.email}</b>. The link works once and expires in {INVITE_DAYS} days. Once it&apos;s used, you approve the account here before they can get in.
       </p>
       <div className="flex flex-wrap gap-3">
         <a href={gmailUrl(ready, company)} target="_blank" rel="noopener noreferrer" className="tap flex h-12 items-center gap-2 rounded-xl bg-accent px-5 text-[17px] font-semibold text-white">
@@ -407,7 +414,14 @@ function Users({ users, sessions, reload, now }: { users: AdminUser[]; sessions:
   const [confirm, setConfirm] = useState<string | null>(null);
   const active = users.filter((u) => !u.deletedAt);
   const deleted = users.filter((u) => u.deletedAt);
+  const pending = active.filter((u) => u.joinedAt && !u.approvedAt);
   const field = "h-12 rounded-xl bg-fill px-4 text-[17px] outline-none focus:ring-2 focus:ring-accent";
+
+  const approve = async (u: AdminUser) => {
+    const r = await api("/api/admin/users", { method: "PATCH", body: JSON.stringify({ id: u.id, action: "approve" }) });
+    if (!r.ok) setMsg(r.d.message ?? "Couldn't approve.");
+    reload();
+  };
 
   const invite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -431,6 +445,70 @@ function Users({ users, sessions, reload, now }: { users: AdminUser[]; sessions:
 
   return (
     <section>
+      {pending.length > 0 && (
+        <div className="mb-6 rounded-2xl bg-card p-4 ring-2 ring-orange">
+          <h2 className="mb-1 text-[19px] font-semibold">Waiting for your approval</h2>
+          <p className="mb-3 text-[16px] text-label-2">These people used their link. Approve only if the device and place look right. If anything looks off, Delete instead.</p>
+          <ul className="flex flex-col gap-3">
+            {pending.map((u) => {
+              const s = sessions.find((x) => x.userId === u.id);
+              return (
+                <li key={u.id} className="flex flex-wrap items-center gap-3 rounded-xl bg-fill p-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[19px] font-semibold">{u.name}</p>
+                    <p className="truncate text-[16px] text-label-2">{u.email}</p>
+                    <p className="flex flex-wrap items-center gap-x-3 text-[15px] text-label-2">
+                      {s ? (
+                        <>
+                          <span className="flex items-center gap-1">
+                            <MonitorSmartphone size={15} /> {s.device || "Unknown device"}
+                          </span>
+                          {s.place && (
+                            <span className="flex items-center gap-1">
+                              <MapPin size={15} /> {s.place}
+                            </span>
+                          )}
+                          <span>{ago(s.createdAt)}</span>
+                        </>
+                      ) : (
+                        <span>Signed up {ago(u.joinedAt!)}, not signed in now</span>
+                      )}
+                    </p>
+                  </div>
+                  {confirm === u.id ? (
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="text-[16px]">Delete {u.name}?</span>
+                      <button onClick={() => setConfirm(null)} className="tap h-12 rounded-xl bg-card px-4 text-[16px] font-medium">
+                        Cancel
+                      </button>
+                      <button
+                        onClick={async () => {
+                          await api(`/api/admin/users?id=${encodeURIComponent(u.id)}`, { method: "DELETE" });
+                          setConfirm(null);
+                          reload();
+                        }}
+                        className="tap h-12 rounded-xl bg-red px-4 text-[16px] font-semibold text-white"
+                      >
+                        Yes, delete
+                      </button>
+                    </span>
+                  ) : (
+                    <>
+                      <button onClick={() => void approve(u)} className="tap flex h-12 items-center gap-1.5 rounded-xl bg-green px-5 text-[17px] font-semibold text-white">
+                        <Check size={20} /> Approve
+                      </button>
+                      <button onClick={() => setConfirm(u.id)} className="tap h-12 rounded-xl px-3 text-[16px] font-medium text-red">
+                        Delete
+                      </button>
+                    </>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
       {ready && <InviteReady ready={ready} onClose={() => setReady(null)} />}
 
       <form onSubmit={invite} className="mb-6 rounded-2xl bg-card p-4">
@@ -458,9 +536,9 @@ function Users({ users, sessions, reload, now }: { users: AdminUser[]; sessions:
         {msg && <p className="mt-3 text-[16px] font-semibold text-red">{msg}</p>}
       </form>
 
-      {active.length > 0 && (
+      {active.length > pending.length && (
         <ul className="overflow-hidden rounded-2xl bg-card">
-          {active.map((u) => {
+          {active.filter((u) => !pending.includes(u)).map((u) => {
             const devices = sessions.filter((s) => s.userId === u.id).length;
             const expired = !u.joinedAt && (!u.inviteExpiresAt || Date.parse(u.inviteExpiresAt) < now);
             return (
@@ -469,7 +547,7 @@ function Users({ users, sessions, reload, now }: { users: AdminUser[]; sessions:
                   <div className="min-w-0 flex-1">
                     <p className="text-[19px] font-semibold">{u.name}</p>
                     <p className="truncate text-[16px] text-label-2">{u.email}</p>
-                    <p className={`text-[15px] ${u.joinedAt ? "text-label-2" : expired ? "text-red" : "text-orange"}`}>
+                    <p className={`text-[15px] ${u.joinedAt && u.approvedAt ? "text-label-2" : expired ? "text-red" : "text-orange"}`}>
                       {u.joinedAt
                         ? `Joined ${day(u.joinedAt)} · ${devices ? `signed in on ${devices} ${devices === 1 ? "device" : "devices"}` : "not signed in"}`
                         : expired

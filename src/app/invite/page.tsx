@@ -38,7 +38,7 @@ export default function InvitePage() {
     try {
       const r = await fetch("/api/auth/invite", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ t: token, password }) });
       const d = await r.json().catch(() => ({}));
-      if (r.ok) return window.location.replace("/");
+      if (r.ok) return window.location.replace(d.pending ? "/login" : "/");
       setMsg(d.message ?? "Couldn't save the password.");
     } catch {
       setMsg("No internet connection. Try again when you're online.");

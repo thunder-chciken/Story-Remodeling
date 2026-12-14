@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { handle, json } from "@/lib/schedule/server/api";
-import { hashSecret, SESSION_COOKIE_NAME, sessionCookieOptions, startSession, team, userByInvite } from "@/lib/team/server";
+import { hashSecret, isAdmin, SESSION_COOKIE_NAME, sessionCookieOptions, startSession, team, userByInvite } from "@/lib/team/server";
 import { PASSWORD_MIN } from "@/lib/team/types";
 
 const GONE = { error: "invite", message: "This link has expired or was already used. Ask for a new invite." };
@@ -12,7 +12,11 @@ export const GET = handle(async (req) => {
   return json({ name: u.name, email: u.email, reset: !!u.joinedAt });
 });
 
-/** Create the account (or a new password) from the link: { t, password }. Signs this device in. */
+/**
+ * Create the account (or a new password) from the link: { t, password }. Whoever uses a link still
+ * can't get in until the admin approves it, so a forwarded or stolen link is useless on its own.
+ * (Used on a device already unlocked with the admin passcode, it counts as approved.)
+ */
 export const POST = handle(async (req) => {
   const { t, password } = (await req.json()) as { t?: string; password?: string };
   const u = await userByInvite(t);
@@ -21,12 +25,15 @@ export const POST = handle(async (req) => {
     return json({ error: "password", message: `Use at least ${PASSWORD_MIN} characters.` }, 400);
 
   const reset = !!u.joinedAt;
-  const user = { ...u, passwordHash: hashSecret(password), inviteHash: null, inviteExpiresAt: null, joinedAt: u.joinedAt ?? new Date().toISOString() };
+  const now = new Date().toISOString();
+  const approvedAt = (await isAdmin(req)) ? now : null;
+  const user = { ...u, passwordHash: hashSecret(password), inviteHash: null, inviteExpiresAt: null, joinedAt: u.joinedAt ?? now, approvedAt };
   await team().putUser(user);
   // A new password signs out every other device that used the old one.
   await team().endSessions({ userId: u.id }, "New password set");
-  const token = await startSession(req, user, reset ? "Set a new password" : "Joined");
-  const res = NextResponse.json({ user: { id: user.id, name: user.name } }, { headers: { "Cache-Control": "no-store" } });
+  const action = reset ? "Set a new password" : "Joined";
+  const token = await startSession(req, user, approvedAt ? action : `${action}, waiting for approval`);
+  const res = NextResponse.json({ user: { id: user.id, name: user.name }, pending: !approvedAt }, { headers: { "Cache-Control": "no-store" } });
   res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions());
   return res;
 });

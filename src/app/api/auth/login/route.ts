@@ -18,7 +18,7 @@ export const POST = handle(async (req) => {
   await clearIp(req);
 
   const token = await startSession(req, user, "Signed in");
-  const res = NextResponse.json({ user: { id: user.id, name: user.name } }, { headers: { "Cache-Control": "no-store" } });
+  const res = NextResponse.json({ user: { id: user.id, name: user.name }, pending: !user.approvedAt }, { headers: { "Cache-Control": "no-store" } });
   res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions());
   return res;
 });

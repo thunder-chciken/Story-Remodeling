@@ -18,6 +18,7 @@ export default function TeamGate({ children }: { children: React.ReactNode }) {
       const r = await ping();
       if (!live) return;
       if (r === "out") return void goToLogin();
+      if (r === "pending") return void window.location.replace("/login"); // shows "waiting for approval"
       setReady(true);
       void flushActivity();
     };
