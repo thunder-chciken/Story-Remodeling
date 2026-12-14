@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, ChevronDown, Copy, Plus, Search, Trash2, CircleSlash } from "lucide-react";
+import { Check, ChevronDown, Copy, Plus, Search, Trash2, CircleSlash, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { lineTotal, money, money0, sectionTotals } from "@/lib/calc";
 import { MEASURES, TRADES, defaultMeasure, isMeasured, type Line, type Measures, type PriceItem, type Section, type Trade, type Unit } from "@/lib/types";
@@ -98,12 +98,24 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
         {fills.map((m) => {
           const v = measures[m.key]!;
           const on = line ? (line.measure ? line.measure === m.key : line.qty === v) : false;
-          return (
+          // The chip in use turns the item back off when tapped again.
+          return on ? (
+            <button
+              key={m.key}
+              type="button"
+              onClick={() => onChange(0, m.key)}
+              aria-label={`Remove (using ${m.label} ${v.toLocaleString()})`}
+              title="Tap again to remove"
+              className="tap flex items-center gap-1 rounded-full bg-accent px-3 py-1.5 text-[15px] font-semibold text-white tabular-nums"
+            >
+              {m.label} {v.toLocaleString()} <X size={16} strokeWidth={2.75} />
+            </button>
+          ) : (
             <button
               key={m.key}
               type="button"
               onClick={() => onChange(v, m.key)}
-              className={`tap rounded-full px-2.5 py-1 text-[13px] font-semibold tabular-nums ${on ? "bg-accent text-white" : "bg-fill text-accent"}`}
+              className="tap rounded-full bg-fill px-2.5 py-1 text-[13px] font-semibold text-accent tabular-nums"
             >
               {m.label} {v.toLocaleString()}
             </button>
