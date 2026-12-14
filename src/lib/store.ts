@@ -281,7 +281,7 @@ export const useStore = create<State>()(
               const lines = sec.lines.map((l) => {
                 const keys = linkedMeasures(l);
                 if (!keys.includes(key)) return l;
-                const sum = sumMeasures(keys, measures);
+                const sum = sumMeasures(keys, measures, l.unit);
                 return sum > 0 ? { ...l, qty: sum, linked: keys, measure: undefined } : l;
               });
               return { ...sec, measures, lines };

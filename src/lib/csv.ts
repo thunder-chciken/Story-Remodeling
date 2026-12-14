@@ -62,6 +62,7 @@ function matchUnit(v: string): Unit {
   const aliases: Record<string, Unit> = {
     ea: "each", each: "each", pc: "each", unit: "each",
     sf: "sq ft", sqft: "sq ft", "sq ft": "sq ft", "square foot": "sq ft", "square feet": "sq ft",
+    sy: "sq yd", sqyd: "sq yd", "sq yd": "sq yd", yd2: "sq yd", "square yard": "sq yd", "square yards": "sq yd",
     lf: "lin ft", lnft: "lin ft", "lin ft": "lin ft", "linear foot": "lin ft", "linear feet": "lin ft",
     hr: "hour", hrs: "hour", hour: "hour", hours: "hour",
     day: "day", days: "day", room: "room", rooms: "room",

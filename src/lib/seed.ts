@@ -17,6 +17,7 @@ const rows: Row[] = [
   ["demo-sheet-vinyl", "Demolition", "Demo sheet vinyl", "sq ft", 2],
   ["demo-laminate", "Demolition", "Demo laminate", "sq ft", 3],
   ["demo-engineered", "Demolition", "Demo engineered wood", "sq ft", 3],
+  ["demo-hardie", "Demolition", "Demo hardiebacker on floor", "sq ft", 0], // priced per job
   ["demo-drywall", "Demolition", "Remove drywall", "sq ft", 1.75],
   ["demo-cabinets", "Demolition", "Remove cabinets", "lin ft", 25],
   ["demo-tub", "Demolition", "Remove tub or shower", "each", 450],
@@ -68,21 +69,36 @@ const rows: Row[] = [
   ["tile-shower-zero-entry", "Tile", "Zero-entry shower", "each", 5500],
   ["tile-tub-surround", "Tile", "Tub surround", "each", 3500],
   ["tile-reglaze-tub", "Tile", "Re-glaze tub", "each", 950],
-  // Tile: still sample prices
-  ["tile-pan", "Tile", "Shower pan / mud bed", "each", 950],
-  ["tile-material", "Tile", "Tile material allowance", "sq ft", 6, true],
-  ["tile-grout", "Tile", "Grout & sealing", "sq ft", 1.5],
+  // Tile material is quoted by the store the customer picks from: type the quote in. Shower pan is part
+  // of the shower packages and grout & sealing are in the install price, so they are not separate items.
+  ["tile-material", "Tile", "Tile material (store quote)", "allowance", 0, true],
+  // Tile: priced per job (no set price, per the owner 2026-12-14)
+  ["tile-heated-cable", "Tile", "Heated floor cable install", "sq ft", 0],
+  ["tile-hardie-install", "Tile", "Hardiebacker over above-grade floor", "sq ft", 0],
+  ["tile-crack-membrane", "Tile", "Crack isolation membrane", "sq ft", 0],
+  ["tile-prime-grip", "Tile", "Prime Grip over existing tile", "sq ft", 0],
+  ["tile-bullnose", "Tile", "Bullnose fabrication", "lin ft", 0],
+  ["tile-stone-seal", "Tile", "Natural stone sealing", "sq ft", 0],
   // Flooring: REAL prices from the owner's tile & flooring sheet (2026-12-14)
   ["floor-lvp", "Flooring", "LVP install", "sq ft", 3.25],
   ["floor-laminate", "Flooring", "Laminate install", "sq ft", 3.25],
   ["floor-engineered", "Flooring", "Engineered wood install", "sq ft", 3.5],
   ["floor-sf-install", "Flooring", "Sand & finish wood, install", "sq ft", 3.5],
   ["floor-sf-finish", "Flooring", "Sand & finish wood, sand & finish", "sq ft", 3],
-  ["floor-carpet", "Flooring", "Carpet install", "sq ft", 1.11],
-  // Flooring: still sample prices
-  ["floor-underlay", "Flooring", "Underlayment", "sq ft", 1.25, true],
-  ["floor-transition", "Flooring", "Transition strip", "each", 45],
-  ["floor-baseboard", "Flooring", "Baseboard install", "lin ft", 6.5],
+  ["floor-carpet", "Flooring", "Carpet install", "sq yd", 8], // priced by the yard (owner, 2026-12-14)
+  // Flooring: priced per job (no set price, per the owner 2026-12-14). Standard transition strips are in the install price.
+  ["floor-underlay", "Flooring", "Underlayment", "sq ft", 0, true],
+  ["floor-self-level", "Flooring", "Self leveling", "sq ft", 0],
+  ["floor-quarter-round", "Flooring", "Quarter round install", "lin ft", 0],
+  ["floor-baseboard-rr", "Flooring", "Baseboard remove & reinstall", "lin ft", 0],
+  ["floor-baseboard-new", "Flooring", "Remove & install new baseboard", "lin ft", 0],
+  ["floor-transition-custom", "Flooring", "Custom transition strip", "each", 0],
+  ["floor-rr-toilet", "Flooring", "Remove & reinstall toilet", "each", 0],
+  ["floor-rr-sink", "Flooring", "Remove & reinstall pedestal sink", "each", 0],
+  ["floor-rr-vanity", "Flooring", "Remove & reinstall freestanding vanity", "each", 0],
+  ["floor-move-furniture", "Flooring", "Move furniture", "job", 0],
+  ["floor-delivery", "Flooring", "Delivery / freight fee", "job", 0],
+  ["floor-dump", "Flooring", "Dump fee", "job", 0],
   // Cabinets & Countertops
   ["cab-base", "Cabinets & Countertops", "Base cabinets (installed)", "lin ft", 325, true],
   ["cab-upper", "Cabinets & Countertops", "Upper cabinets (installed)", "lin ft", 275, true],
@@ -158,13 +174,18 @@ const BATH_PLUMBING = [
 const KITCHEN_PLUMBING = ["plumb-kitchen-faucet", "plumb-dishwasher", "plumb-angle-stops", "plumb-angle-stop-part", "plumb-service", "plumb-service-2"];
 const GENERAL_PLUMBING = ["plumb-service", "plumb-service-2"];
 
-const FLOOR_DEMO = ["demo-tile", "demo-carpet", "demo-lvp", "demo-sheet-vinyl", "demo-laminate", "demo-engineered"];
+const FLOOR_DEMO = ["demo-tile", "demo-carpet", "demo-lvp", "demo-sheet-vinyl", "demo-laminate", "demo-engineered", "demo-hardie"];
 const TILE_INSTALL = ["tile-install-std", "tile-install-large", "tile-stone"];
+const TILE_EXTRAS = ["tile-heated-cable", "tile-hardie-install", "tile-crack-membrane", "tile-prime-grip", "tile-bullnose", "tile-stone-seal"];
+const FLOOR_EXTRAS = [
+  "floor-self-level", "floor-quarter-round", "floor-baseboard-rr", "floor-baseboard-new", "floor-transition-custom",
+  "floor-rr-toilet", "floor-rr-sink", "floor-rr-vanity", "floor-move-furniture", "floor-delivery", "floor-dump",
+];
 const BATH_TILE = [
   ...TILE_INSTALL, "tile-accent-wall", "tile-shower-traditional", "tile-shower-zero-entry", "tile-tub-surround", "tile-reglaze-tub",
-  "tile-pan", "tile-material", "tile-grout",
+  "tile-material", ...TILE_EXTRAS,
 ];
-const KITCHEN_TILE = ["tile-backsplash", ...TILE_INSTALL, "tile-accent-wall", "tile-material", "tile-grout"];
+const KITCHEN_TILE = ["tile-backsplash", ...TILE_INSTALL, "tile-accent-wall", "tile-material", ...TILE_EXTRAS];
 const WOOD_FLOORS = ["floor-lvp", "floor-laminate", "floor-engineered", "floor-sf-install", "floor-sf-finish"];
 
 /**
@@ -186,6 +207,11 @@ export const SEED_UPGRADES: { version: number; retired: string[]; ids: string[] 
       "tile-tub-surround", "tile-reglaze-tub", ...WOOD_FLOORS, "floor-carpet",
     ],
   },
+  {
+    version: 4, // owner's answers on the sheet: carpet by the yard, included items out, per-job extras in
+    retired: ["tile-pan", "tile-grout", "floor-transition", "floor-baseboard"],
+    ids: ["floor-carpet", "tile-material", "floor-underlay", "demo-hardie", ...TILE_EXTRAS, ...FLOOR_EXTRAS],
+  },
 ];
 
 /** Bump (by adding to SEED_UPGRADES) when seed prices change so saved sample price books pick up the change. */
@@ -197,12 +223,13 @@ export const SEED_TEMPLATES: SectionTemplate[] = [
     name: "Bathroom Remodel",
     icon: "Bath",
     itemIds: [
-      "demo-bath", "demo-tile", "demo-lvp", "demo-sheet-vinyl", "demo-tub", "frame-niche", "frame-blocking", "frame-subfloor",
+      "demo-bath", "demo-tile", "demo-lvp", "demo-sheet-vinyl", "demo-hardie", "demo-tub", "frame-niche", "frame-blocking", "frame-subfloor",
       ...BATH_PLUMBING,
       "elec-outlet", "elec-switch", "elec-can", "elec-fixture", "elec-fan", "elec-heat",
       "dw-hang", "dw-cement", "dw-waterproof",
       ...BATH_TILE,
-      "floor-lvp", "floor-baseboard",
+      "floor-lvp", "floor-self-level", "floor-quarter-round", "floor-baseboard-rr", "floor-baseboard-new", "floor-rr-toilet", "floor-rr-sink", "floor-rr-vanity",
+      "floor-delivery", "floor-dump",
       "cab-vanity", "cab-hardware",
       "fix-toilet", "fix-vanity-top", "fix-faucet", "fix-shower-trim", "fix-glass", "fix-tub", "fix-mirror", "fix-accessories", "fix-grabbar",
       "door-interior", "trim-casing",
@@ -216,13 +243,13 @@ export const SEED_TEMPLATES: SectionTemplate[] = [
     name: "Kitchen Remodel",
     icon: "CookingPot",
     itemIds: [
-      "demo-kitchen", "demo-tile", "demo-lvp", "demo-sheet-vinyl", "demo-laminate", "demo-engineered", "demo-cabinets", "demo-drywall", "frame-wall", "frame-subfloor",
+      "demo-kitchen", "demo-tile", "demo-lvp", "demo-sheet-vinyl", "demo-laminate", "demo-engineered", "demo-hardie", "demo-cabinets", "demo-drywall", "frame-wall", "frame-subfloor",
       ...KITCHEN_PLUMBING,
       "elec-outlet", "elec-switch", "elec-can", "elec-fixture", "elec-circuit", "elec-undercab",
       "hvac-hood", "hvac-vent",
       "dw-hang", "dw-patch",
       ...KITCHEN_TILE,
-      ...WOOD_FLOORS, "floor-underlay", "floor-transition", "floor-baseboard",
+      ...WOOD_FLOORS, "floor-underlay", ...FLOOR_EXTRAS,
       "cab-base", "cab-upper", "cab-hardware", "ctop-quartz", "ctop-granite", "ctop-laminate",
       "fix-faucet", "fix-appliance",
       "trim-casing", "trim-crown", "window-replace",
@@ -247,7 +274,7 @@ export const SEED_TEMPLATES: SectionTemplate[] = [
     id: "flooring",
     name: "Flooring",
     icon: "Layers",
-    itemIds: [...FLOOR_DEMO, "frame-subfloor", ...byTrade("Flooring"), ...TILE_INSTALL, "tile-material", "tile-grout", "paint-trim", "clean-haul"],
+    itemIds: [...FLOOR_DEMO, "frame-subfloor", ...byTrade("Flooring"), ...TILE_INSTALL, "tile-material", ...TILE_EXTRAS, "paint-trim", "clean-haul"],
   },
   {
     id: "general",

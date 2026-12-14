@@ -30,7 +30,7 @@ type SectionSpec = {
   name: string;
   notes?: string;
   measures?: Measures;
-  lines: [string, number][];
+  lines: [id: string, qty: number, price?: number][]; // price overrides the price book (for items priced per job)
 };
 type Job = {
   key: string;
@@ -91,9 +91,7 @@ const JOBS: Job[] = [
           ["dw-waterproof", 110],
           ["tile-shower-traditional", 1],
           ["tile-install-std", 96],
-          ["tile-pan", 1],
-          ["tile-material", 206],
-          ["tile-grout", 206],
+          ["tile-material", 1, 1450],
           ["cab-vanity", 1],
           ["fix-vanity-top", 1],
           ["fix-faucet", 2],
@@ -158,7 +156,7 @@ const JOBS: Job[] = [
           ["cab-hardware", 32],
           ["ctop-quartz", 48],
           ["tile-backsplash", 1],
-          ["tile-material", 32],
+          ["tile-material", 1, 240],
           ["fix-appliance", 3],
           ["paint-walls", 140],
           ["clean-dumpster", 1],
@@ -173,9 +171,8 @@ const JOBS: Job[] = [
         lines: [
           ["demo-tile", 320],
           ["floor-lvp", 320],
-          ["floor-underlay", 320],
-          ["floor-baseboard", 62],
-          ["floor-transition", 2],
+          ["floor-underlay", 320, 1.25],
+          ["floor-baseboard-new", 62, 6.5],
         ],
       },
     ],
@@ -229,9 +226,8 @@ const JOBS: Job[] = [
         measures: { floor: 280, perimeter: 120 },
         lines: [
           ["demo-carpet", 280],
-          ["floor-carpet", 280],
-          ["floor-transition", 2],
-          ["floor-baseboard", 120],
+          ["floor-carpet", 31.11], // 280 sq ft in sq yd
+          ["floor-baseboard-rr", 120, 4],
         ],
       },
     ],
@@ -327,8 +323,7 @@ const JOBS: Job[] = [
           ["fix-faucet", 1],
           ["fix-toilet", 1],
           ["tile-install-std", 45],
-          ["tile-material", 45],
-          ["tile-grout", 45],
+          ["tile-material", 1, 320],
           ["elec-fixture", 1],
           ["paint-walls", 160],
           ["paint-ceiling", 45],
@@ -386,7 +381,7 @@ export async function loadDemo(): Promise<string | null> {
       notes: s.notes ?? "",
       measures: s.measures,
       notNeeded: [],
-      lines: s.lines.flatMap(([id, qty]): Line[] => {
+      lines: s.lines.flatMap(([id, qty, price]): Line[] => {
         const p = prices.get(id);
         return p
           ? [
@@ -396,7 +391,7 @@ export async function loadDemo(): Promise<string | null> {
                 trade: p.trade,
                 name: p.name,
                 unit: p.unit,
-                unitPrice: p.unitPrice,
+                unitPrice: price ?? p.unitPrice,
                 taxable: p.taxable,
                 qty,
               },

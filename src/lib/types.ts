@@ -1,6 +1,6 @@
-export type Unit = "each" | "sq ft" | "lin ft" | "hour" | "day" | "room" | "job" | "allowance";
+export type Unit = "each" | "sq ft" | "sq yd" | "lin ft" | "hour" | "day" | "room" | "job" | "allowance";
 
-export const UNITS: Unit[] = ["each", "sq ft", "lin ft", "hour", "day", "room", "job", "allowance"];
+export const UNITS: Unit[] = ["each", "sq ft", "sq yd", "lin ft", "hour", "day", "room", "job", "allowance"];
 
 export const TRADES = [
   "Demolition",
@@ -95,9 +95,10 @@ export const MEASURES: { key: keyof Measures; label: string; unit: Unit }[] = [
  */
 export function defaultMeasure(item: { unit: Unit; name: string }): keyof Measures | undefined {
   const n = item.name.toLowerCase();
-  if (item.unit === "lin ft") return /baseboard|crown|trim|perimeter/.test(n) ? "perimeter" : undefined;
-  if (item.unit !== "sq ft") return undefined;
+  if (item.unit === "lin ft") return /baseboard|crown|trim|perimeter|quarter round/.test(n) ? "perimeter" : undefined;
+  if (item.unit !== "sq ft" && item.unit !== "sq yd") return undefined;
   if (/ceiling/.test(n)) return "ceiling";
+  if (/\bfloor|self.?level|crack isolation|prime grip/.test(n)) return "floor"; // before walls: "backer" / "prime" would say walls
   if (/\broof|shingle/.test(n)) return "roof"; // \b so "waterproofing" is not a roof
   if (/wall|drywall|siding|backer|insulation|waterproof|prime|pressure wash/.test(n)) return "walls";
   if (/floor|tile|lvp|carpet|laminate|vinyl|wood|subfloor|underlay|stone|marble|grout/.test(n)) return "floor";
@@ -107,11 +108,20 @@ export function defaultMeasure(item: { unit: Unit; name: string }): keyof Measur
 /** The measurements a line is filled from, including the older single-link form. */
 export const linkedMeasures = (l: Pick<Line, "linked" | "measure">): (keyof Measures)[] => l.linked ?? (l.measure ? [l.measure] : []);
 
-/** Sum of the given measurements, e.g. Floor 500 + Walls 100 = 600. */
-export const sumMeasures = (keys: (keyof Measures)[], m: Measures) => Math.round(keys.reduce((a, k) => a + (m[k] ?? 0), 0) * 100) / 100;
+/** Square feet in a square yard. Carpet is priced by the yard; room measurements are in feet. */
+export const SQFT_PER_SQYD = 9;
+
+/** A measurement in the item's unit: sq ft areas become sq yd for carpet (450 sq ft = 50 sq yd). */
+export const inUnit = (v: number, unit?: Unit) => Math.round((unit === "sq yd" ? v / SQFT_PER_SQYD : v) * 100) / 100;
+
+/** Whether a measurement can fill an item of this unit (sq ft areas also fill sq yd items). */
+export const measureFits = (measureUnit: Unit, itemUnit: Unit) => measureUnit === itemUnit || (itemUnit === "sq yd" && measureUnit === "sq ft");
+
+/** Sum of the given measurements in the item's unit, e.g. Floor 500 + Walls 100 = 600 sq ft. */
+export const sumMeasures = (keys: (keyof Measures)[], m: Measures, unit?: Unit) => inUnit(keys.reduce((a, k) => a + (m[k] ?? 0), 0), unit);
 
 /** Units entered as a measurement (typed number) instead of a +/- count. */
-export const isMeasured = (u: Unit) => u === "sq ft" || u === "lin ft";
+export const isMeasured = (u: Unit) => u === "sq ft" || u === "sq yd" || u === "lin ft";
 
 export type EstimateStatus = "draft" | "sent" | "approved" | "declined";
 

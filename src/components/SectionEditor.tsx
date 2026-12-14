@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Check, ChevronDown, Copy, Plus, Search, Trash2, CircleSlash, Square, SquareCheck } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { lineTotal, money, money0, sectionTotals } from "@/lib/calc";
-import { MEASURES, TRADES, defaultMeasure, isMeasured, linkedMeasures, sumMeasures, type Line, type Measures, type PriceItem, type Section, type Trade, type Unit } from "@/lib/types";
+import { MEASURES, TRADES, defaultMeasure, inUnit, isMeasured, linkedMeasures, measureFits, sumMeasures, type Line, type Measures, type PriceItem, type Section, type Trade, type Unit } from "@/lib/types";
 import { MeasureField, Stepper, TextArea } from "./ui";
 import LineSheet from "./LineSheet";
 import SectionIcon from "./SectionIcon";
@@ -59,7 +59,7 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
   const measures: Measures = section.measures ?? {};
   const setMeasure = (key: keyof Measures, v: number) => storeSetMeasure(estimateId, section.id, key, v);
   /** Measurements that can fill an item of this unit, e.g. Floor 120 for a sq ft item. */
-  const fillsFor = (unit: Unit) => (isMeasured(unit) ? MEASURES.filter((m) => m.unit === unit && (measures[m.key] ?? 0) > 0) : []);
+  const fillsFor = (unit: Unit) => (isMeasured(unit) ? MEASURES.filter((m) => measureFits(m.unit, unit) && (measures[m.key] ?? 0) > 0) : []);
 
   /** The item's own measurement when it has been entered, e.g. Floor for LVP. Tapping the item then adds it with that number. */
   const autoFill = (item: PriceItem) => {
@@ -82,12 +82,12 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
     const on = line ? linkedMeasures(line) : [];
     const toggle = (key: keyof Measures) => {
       const keys = on.includes(key) ? on.filter((k) => k !== key) : [...on, key];
-      onSet(keys.length ? sumMeasures(keys, measures) : 0, keys);
+      onSet(keys.length ? sumMeasures(keys, measures, unit) : 0, keys);
     };
     return (
       <span className="mt-1.5 flex flex-wrap gap-1.5">
         {fills.map((m) => {
-          const v = measures[m.key]!.toLocaleString();
+          const v = inUnit(measures[m.key]!, unit).toLocaleString();
           if (on.includes(m.key))
             return (
               <button
@@ -212,7 +212,7 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
                   onClick={() => {
                     const fill = autoFill(p) ?? fillsFor(p.unit)[0]?.key;
                     if (l?.qty) setQty(estimateId, section.id, p, isMeasured(p.unit) ? l.qty : l.qty + 1, isMeasured(p.unit) ? linkedMeasures(l) : undefined);
-                    else setQty(estimateId, section.id, p, fill ? measures[fill]! : 1, fill ? [fill] : undefined);
+                    else setQty(estimateId, section.id, p, fill ? sumMeasures([fill], measures, p.unit) : 1, fill ? [fill] : undefined);
                     setOpenTrades((s) => new Set(s).add(p.trade));
                     setSearch("");
                   }}
@@ -286,12 +286,18 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
                         <div className="min-w-0 flex-1">
                           <button
                             className="block w-full text-left"
-                            onClick={() => (l ? setLineSheet({ open: true, line: l }) : auto && change(measures[auto]!, [auto]))}
+                            onClick={() => (l ? setLineSheet({ open: true, line: l }) : auto && change(sumMeasures([auto], measures, item.unit), [auto]))}
                             disabled={!l && !auto}
                           >
                             <span className={`block text-[16px] ${qty ? "font-semibold" : ""}`}>{l?.name ?? item.name}</span>
                             <span className="block text-[13px] text-label-2 tabular-nums">
-                              {money(l?.unitPrice ?? item.unitPrice)} / {item.unit}
+                              {(l?.unitPrice ?? item.unitPrice) === 0 ? (
+                                <span className="font-semibold text-accent">{l ? "Tap to set price" : "Priced per job"}</span>
+                              ) : (
+                                <>
+                                  {money(l?.unitPrice ?? item.unitPrice)} / {item.unit}
+                                </>
+                              )}
                               {qty > 0 && <span className="font-semibold text-label"> · {money(lineTotal(l!))}</span>}
                             </span>
                           </button>
@@ -307,7 +313,7 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
                         <button className="block w-full text-left" onClick={() => setLineSheet({ open: true, line: l })}>
                           <span className="block text-[16px] font-semibold">{l.name}</span>
                           <span className="block text-[13px] text-label-2 tabular-nums">
-                            {money(l.unitPrice)} / {l.unit} · <span className="font-semibold text-label">{money(lineTotal(l))}</span>
+                            {l.unitPrice === 0 ? <span className="font-semibold text-accent">Tap to set price</span> : <>{money(l.unitPrice)} / {l.unit}</>} · <span className="font-semibold text-label">{money(lineTotal(l))}</span>
                             {!l.priceItemId && " · custom"}
                           </span>
                         </button>
