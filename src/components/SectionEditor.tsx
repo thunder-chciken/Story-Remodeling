@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, ChevronDown, Copy, Plus, Search, Trash2, CircleSlash, X } from "lucide-react";
+import { Check, ChevronDown, Copy, Plus, Search, Trash2, CircleSlash, Square, SquareCheck } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { lineTotal, money, money0, sectionTotals } from "@/lib/calc";
 import { MEASURES, TRADES, defaultMeasure, isMeasured, linkedMeasures, sumMeasures, type Line, type Measures, type PriceItem, type Section, type Trade, type Unit } from "@/lib/types";
@@ -74,10 +74,10 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
   /**
    * Measurement chips under a measured item. Each chip is its own on/off switch and the ones that are on
    * add up (Floor 500 + Walls 100 = 600 sq ft). Turning the last one off takes the item off the estimate.
-   * Before the item is added, its own measurement shows as a large "+ Floor 500 sq ft" button.
+   * Works like checkboxes: blue with a check is on, gray with an empty box is off. The item's usual measurement is listed first.
    */
   const fillChips = (unit: Unit, line: Line | undefined, onSet: (qty: number, keys: (keyof Measures)[]) => void, auto?: keyof Measures) => {
-    const fills = fillsFor(unit);
+    const fills = fillsFor(unit).sort((a, b) => Number(b.key === auto) - Number(a.key === auto));
     if (!fills.length) return null;
     const on = line ? linkedMeasures(line) : [];
     const toggle = (key: keyof Measures) => {
@@ -94,22 +94,13 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
                 key={m.key}
                 type="button"
                 onClick={() => toggle(m.key)}
-                aria-label={`Stop using ${m.label} ${v}`}
-                title="Tap again to remove"
-                className="tap flex items-center gap-1 rounded-full bg-accent px-3 py-1.5 text-[15px] font-semibold text-white tabular-nums"
+                role="checkbox"
+                aria-checked
+                aria-label={`${m.label} ${v}`}
+                title="Tap to uncheck"
+                className="tap flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-[15px] font-semibold text-white tabular-nums"
               >
-                {m.label} {v} <X size={16} strokeWidth={2.75} />
-              </button>
-            );
-          if (!line && m.key === auto)
-            return (
-              <button
-                key={m.key}
-                type="button"
-                onClick={() => toggle(m.key)}
-                className="tap flex items-center gap-1 rounded-full bg-accent px-3.5 py-1.5 text-[15px] font-semibold text-white tabular-nums"
-              >
-                <Plus size={16} strokeWidth={2.75} /> {m.label} {v} {unit}
+                <SquareCheck size={18} strokeWidth={2.5} /> {m.label} {v}
               </button>
             );
           return (
@@ -117,10 +108,13 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
               key={m.key}
               type="button"
               onClick={() => toggle(m.key)}
-              aria-label={`Add ${m.label} ${v}`}
-              className="tap flex items-center gap-1 rounded-full bg-fill px-3 py-1.5 text-[14px] font-semibold text-accent tabular-nums"
+              role="checkbox"
+              aria-checked={false}
+              aria-label={`${m.label} ${v}`}
+              title="Tap to check"
+              className="tap flex items-center gap-1.5 rounded-full bg-fill px-3 py-1.5 text-[15px] font-semibold text-label-2 tabular-nums"
             >
-              <Plus size={14} strokeWidth={2.75} /> {m.label} {v}
+              <Square size={18} strokeWidth={2.25} /> {m.label} {v}
             </button>
           );
         })}
@@ -186,7 +180,7 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
       <div className="mx-4 mb-4 rounded-2xl bg-card p-4 md:mx-6">
         <div className="mb-3 flex items-baseline justify-between gap-3">
           <span className="text-[13px] font-semibold tracking-wide text-label-2 uppercase">Measurements</span>
-          <span className="text-[13px] text-label-3">Type 120 or 10x12 · tap Floor, Walls… on any item, they add up · tap again to remove</span>
+          <span className="text-[13px] text-label-3">Type 120 or 10x12 · check Floor, Walls… on any item, checked ones add up</span>
         </div>
         <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 xl:grid-cols-5">
           {MEASURES.map((m) => (
