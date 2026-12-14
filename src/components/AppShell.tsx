@@ -2,9 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, CalendarClock, FileText, Users, BookOpen, Settings as Gear } from "lucide-react";
+import { LayoutDashboard, CalendarClock, FileText, Users, BookOpen, Settings as Gear, ShieldCheck, LogOut, UserRound } from "lucide-react";
 import { useHydrated, useStore } from "@/lib/store";
 import { useEffect } from "react";
+import TeamGate from "./TeamGate";
+import { installTracking } from "@/lib/team/track";
+import { signOut, useTeam } from "@/lib/team/client";
+
+// Every change made in the app goes to the change log (admin dashboard).
+if (typeof window !== "undefined") installTracking();
 
 const tabs = [
   { href: "/", label: "Dashboard", Icon: LayoutDashboard },
@@ -21,6 +27,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const hydrated = useHydrated();
   const settings = useStore((s) => s.settings);
+  const me = useTeam((s) => s.user);
 
   useEffect(() => {
     document.documentElement.style.setProperty("--accent", settings.brandColor || "#0071e3");
@@ -29,9 +36,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   // Phones: bottom tabs only on top-level screens. Tablets: sidebar always.
   const topLevel = tabs.some((t) => t.href === path);
 
+  // The admin dashboard has its own passcode screen and no app chrome.
+  if (path.startsWith("/admin")) return <>{children}</>;
+
   if (!hydrated) return <div className="min-h-dvh" aria-busy="true" />;
 
   return (
+    <TeamGate>
     <div className="min-h-dvh">
       {/* Tablet / desktop sidebar */}
       <aside className="pt-safe fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-sep bg-[#f9f9fb] md:flex">
@@ -67,11 +78,25 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             );
           })}
         </nav>
-        {settings.samplePrices && (
-          <Link href="/price-book" className="mx-3 mt-auto mb-6 rounded-xl bg-orange/10 p-3 text-[13px] text-[#b25e00]">
-            <b>Sample prices.</b> Import your real price list in Price Book.
+        <div className="mt-auto flex flex-col gap-2 px-3 pb-6">
+          {settings.samplePrices && (
+            <Link href="/price-book" className="rounded-xl bg-orange/10 p-3 text-[13px] text-[#b25e00]">
+              <b>Sample prices.</b> Import your real price list in Price Book.
+            </Link>
+          )}
+          {me && (
+            <div className="flex items-center gap-2 rounded-xl bg-fill px-3 py-2.5">
+              <UserRound size={20} className="shrink-0 text-label-2" />
+              <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{me.name}</span>
+              <button onClick={() => void signOut()} className="tap flex items-center gap-1 text-[14px] font-medium text-blue">
+                <LogOut size={16} /> Sign out
+              </button>
+            </div>
+          )}
+          <Link href="/admin" className="tap flex items-center gap-2 rounded-xl px-3 py-2 text-[15px] font-medium text-label-2 hover:bg-fill">
+            <ShieldCheck size={18} /> Admin
           </Link>
-        )}
+        </div>
       </aside>
 
       <div className={`md:pl-64 ${topLevel ? "pb-28 md:pb-10" : ""}`}>{children}</div>
@@ -98,5 +123,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
       )}
     </div>
+    </TeamGate>
   );
 }

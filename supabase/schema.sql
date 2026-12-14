@@ -54,3 +54,46 @@ grant select, insert, update, delete on
   public.schedule_customers, public.schedule_items, public.schedule_push_subs,
   public.schedule_settings, public.schedule_keys, public.schedule_config
 to service_role;
+
+-- Team logins and the change log (admin dashboard at /admin).
+-- PINs and the admin passcode are stored only as salted scrypt hashes; login tokens only as SHA-256 hashes.
+create table if not exists team_users (
+  id text primary key,
+  name text not null,
+  pin_hash text not null,
+  created_at timestamptz not null default now(),
+  deleted_at timestamptz
+);
+
+create table if not exists team_sessions (
+  id text primary key,
+  user_id text not null,
+  token_hash text not null unique,
+  device text not null default '',
+  place text not null default '',
+  created_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now(),
+  ended_at timestamptz,
+  end_reason text
+);
+
+create table if not exists team_activity (
+  id bigserial primary key,
+  at timestamptz not null default now(),
+  user_id text,
+  user_name text not null default '',
+  session_id text,
+  device text not null default '',
+  place text not null default '',
+  action text not null,
+  target text not null default '',
+  detail text not null default ''
+);
+create index if not exists team_activity_at_idx on team_activity (at desc);
+
+alter table team_users enable row level security;
+alter table team_sessions enable row level security;
+alter table team_activity enable row level security;
+
+grant select, insert, update, delete on public.team_users, public.team_sessions, public.team_activity to service_role;
+grant usage, select on sequence public.team_activity_id_seq to service_role;

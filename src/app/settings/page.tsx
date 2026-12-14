@@ -10,6 +10,8 @@ import {
   Loader2,
 } from "lucide-react";
 import { hasDemo, loadDemo, removeDemo } from "@/lib/demo";
+import Link from "next/link";
+import { signOut, useTeam } from "@/lib/team/client";
 import { useStore } from "@/lib/store";
 import { Button, Field, Group, LargeHeader, TextArea } from "@/components/ui";
 
@@ -265,6 +267,7 @@ export default function SettingsPage() {
             />
           </Group>
           <SampleJobs />
+          <Account />
           <Group
             title="Email sending"
             footer="Only needed if the server has APP_SEND_KEY set."
@@ -280,6 +283,28 @@ export default function SettingsPage() {
         </div>
       </div>
     </main>
+  );
+}
+
+/** Who is signed in on this device, and the way to the admin dashboard. */
+function Account() {
+  const me = useTeam((s) => s.user);
+  return (
+    <Group title="Account" footer="The admin dashboard shows every change, who is signed in where, and the user list.">
+      {me && (
+        <div className="flex items-center gap-3 border-b border-sep px-4 py-3">
+          <span className="min-w-0 flex-1 text-[17px]">
+            Signed in as <b>{me.name}</b>
+          </span>
+          <button onClick={() => void signOut()} className="tap text-[17px] font-medium text-blue">
+            Sign out
+          </button>
+        </div>
+      )}
+      <Link href="/admin" className="flex items-center px-4 py-3 text-[17px] font-medium text-blue active:bg-fill">
+        Open admin dashboard
+      </Link>
+    </Group>
   );
 }
 
