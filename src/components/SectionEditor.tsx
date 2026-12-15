@@ -4,44 +4,87 @@ import { useMemo, useState } from "react";
 import { Check, ChevronDown, Copy, Plus, Search, Trash2, CircleSlash, Square, SquareCheck } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { lineTotal, money, money0, sectionTotals } from "@/lib/calc";
-import { MEASURES, TRADES, defaultMeasure, inUnit, isMeasured, linkedMeasures, measureFits, sumMeasures, type Line, type Measures, type PriceItem, type Section, type Trade, type Unit } from "@/lib/types";
+import {
+  TRADES,
+  VANITY_ITEMS,
+  defaultMeasure,
+  inUnit,
+  isMeasured,
+  linkedMeasures,
+  measureFits,
+  measuresFor,
+  sumMeasures,
+  type Line,
+  type Measures,
+  type PriceItem,
+  type Section,
+  type SectionTemplate,
+  type Trade,
+  type Unit,
+  type Vanity,
+} from "@/lib/types";
 import { MeasureField, Stepper, TextArea } from "./ui";
 import LineSheet from "./LineSheet";
 import SectionIcon from "./SectionIcon";
 
-/** Trades this section shows: those in its template plus any with lines. */
-export function sectionTrades(section: Section, templateItems: PriceItem[]): Trade[] {
-  const set = new Set<Trade>(templateItems.map((i) => i.trade));
+/** A heading in the section: a trade, or one of the owner's own headings (e.g. "Shower & Tub Options"). */
+export type Bucket = { key: string; trade: Trade; items: PriceItem[]; grouped: boolean };
+
+/**
+ * The headings a section shows, in order. A template with its own headings shows those, then a trade heading
+ * for anything added from the price book that isn't under one. Otherwise: its trades plus any with lines.
+ */
+export function sectionBuckets(section: Section, tpl: SectionTemplate | undefined, itemById: Map<string, PriceItem>): Bucket[] {
+  const items = (ids: string[]) => ids.map((id) => itemById.get(id)).filter((x): x is PriceItem => !!x && x.active);
+  if (tpl?.groups?.length) {
+    const groups: Bucket[] = tpl.groups
+      .map((g) => {
+        const list = items(g.itemIds);
+        return { key: g.name, trade: list[0]?.trade ?? "Other", items: list, grouped: true };
+      })
+      .filter((g) => g.items.length);
+    const extra = new Set(section.lines.map((l) => bucketKeyOf(l, groups)).filter((k) => !groups.some((g) => g.key === k)));
+    return [...groups, ...TRADES.filter((t) => extra.has(t)).map((t) => ({ key: t, trade: t, items: [], grouped: false }))];
+  }
+  const tplItems = items(tpl?.itemIds ?? []);
+  const set = new Set<Trade>(tplItems.map((i) => i.trade));
   section.lines.forEach((l) => set.add(l.trade));
-  return TRADES.filter((t) => set.has(t));
+  return TRADES.filter((t) => set.has(t)).map((t) => ({ key: t, trade: t, items: tplItems.filter((i) => i.trade === t), grouped: false }));
 }
 
-export function reviewedCount(section: Section, trades: Trade[]) {
-  const withLines = new Set(section.lines.filter((l) => l.qty > 0).map((l) => l.trade));
-  return trades.filter((t) => withLines.has(t) || section.notNeeded.includes(t)).length;
+/** Which heading a line sits under: its template heading if it has one, otherwise its trade. */
+export function bucketKeyOf(l: Line, buckets: Bucket[]): string {
+  const g = buckets.find((b) => b.grouped && ((l.priceItemId && b.items.some((i) => i.id === l.priceItemId)) || (l.group && b.key === l.group)));
+  return g ? g.key : l.trade;
 }
+
+export function reviewedCount(section: Section, buckets: Bucket[]) {
+  const withLines = new Set(section.lines.filter((l) => l.qty > 0).map((l) => bucketKeyOf(l, buckets)));
+  return buckets.filter((b) => withLines.has(b.key) || section.notNeeded.includes(b.key)).length;
+}
+
+const NEW_VANITY: Vanity = { length: 0, top: 0, sinks: 1, faucets: 1 };
 
 export default function SectionEditor({ estimateId, section, onDeleted }: { estimateId: string; section: Section; onDeleted: () => void }) {
   const priceItems = useStore((s) => s.priceItems);
   const templates = useStore((s) => s.templates);
-  const { setQty, setLineQty, setMeasure: storeSetMeasure, updateLine, addCustomLine, toggleNotNeeded, updateSection, removeSection, duplicateSection } = useStore.getState();
+  const { setQty, setLineQty, setMeasure: storeSetMeasure, setVanities, updateLine, addCustomLine, toggleNotNeeded, updateSection, removeSection, duplicateSection } =
+    useStore.getState();
 
   const tpl = templates.find((t) => t.id === section.templateId);
   const itemById = useMemo(() => new Map(priceItems.map((p) => [p.id, p])), [priceItems]);
-  const templateItems = useMemo(
-    () => (tpl?.itemIds ?? []).map((id) => itemById.get(id)).filter((x): x is PriceItem => !!x && x.active),
-    [tpl, itemById],
-  );
-  const trades = sectionTrades(section, templateItems);
-  const reviewed = reviewedCount(section, trades);
+  const buckets = sectionBuckets(section, tpl, itemById);
+  const reviewed = reviewedCount(section, buckets);
   const totals = sectionTotals(section);
+  const measureList = measuresFor(tpl);
+  const vanityIds: string[] = tpl?.vanities ? Object.values(VANITY_ITEMS) : [];
 
-  const [openTrades, setOpenTrades] = useState<Set<Trade>>(() => new Set(section.lines.map((l) => l.trade)));
+  const [openTrades, setOpenTrades] = useState<Set<string>>(() => new Set(section.lines.map((l) => bucketKeyOf(l, buckets))));
   const [search, setSearch] = useState("");
-  const [lineSheet, setLineSheet] = useState<{ open: boolean; line?: Line; trade?: Trade }>({ open: false });
+  const [lineSheet, setLineSheet] = useState<{ open: boolean; line?: Line; trade?: Trade; group?: string }>({ open: false });
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const toggleOpen = (t: Trade) =>
+  const toggleOpen = (t: string) =>
     setOpenTrades((s) => {
       const n = new Set(s);
       if (n.has(t)) n.delete(t);
@@ -59,10 +102,12 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
   const measures: Measures = section.measures ?? {};
   const setMeasure = (key: keyof Measures, v: number) => storeSetMeasure(estimateId, section.id, key, v);
   /** Measurements that can fill an item of this unit, e.g. Floor 120 for a sq ft item. */
-  const fillsFor = (unit: Unit) => (isMeasured(unit) ? MEASURES.filter((m) => measureFits(m.unit, unit) && (measures[m.key] ?? 0) > 0) : []);
+  const fillsFor = (unit: Unit) =>
+    isMeasured(unit) && !tpl?.measuresOnly ? measureList.filter((m) => measureFits(m.unit, unit) && (measures[m.key] ?? 0) > 0) : [];
 
   /** The item's own measurement when it has been entered, e.g. Floor for LVP. Tapping the item then adds it with that number. */
   const autoFill = (item: PriceItem) => {
+    if (tpl?.measuresOnly) return undefined;
     const m = defaultMeasure(item);
     return m && (measures[m] ?? 0) > 0 ? m : undefined;
   };
@@ -162,16 +207,16 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
       )}
 
       {/* Progress */}
-      {trades.length > 0 && (
+      {buckets.length > 0 && (
         <div className="mx-4 mb-4 md:mx-6">
           <div className="mb-1.5 flex justify-between text-[13px] text-label-2">
             <span>
-              {reviewed} of {trades.length} trades reviewed
+              {reviewed} of {buckets.length} {tpl?.groups ? "reviewed" : "trades reviewed"}
             </span>
             <span className="font-semibold text-label tabular-nums">{money(totals.subtotal)}</span>
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-sep">
-            <div className="h-full rounded-full bg-green transition-all" style={{ width: `${(reviewed / trades.length) * 100}%` }} />
+            <div className="h-full rounded-full bg-green transition-all" style={{ width: `${(reviewed / buckets.length) * 100}%` }} />
           </div>
         </div>
       )}
@@ -179,11 +224,13 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
       {/* Measurements taken on site */}
       <div className="mx-4 mb-4 rounded-2xl bg-card p-4 md:mx-6">
         <div className="mb-3 flex items-baseline justify-between gap-3">
-          <span className="text-[13px] font-semibold tracking-wide text-label-2 uppercase">Measurements</span>
-          <span className="text-[13px] text-label-3">Type 120 or 10x12 · check Floor, Walls… on any item, checked ones add up</span>
+          <span className="text-[13px] font-semibold tracking-wide text-label-2 uppercase">{tpl?.measuresOnly ? "Measurements only" : "Measurements"}</span>
+          <span className="text-[13px] text-label-3">
+            {tpl?.measuresOnly ? "Type 120 or 10x12 · for the record, no charge" : "Type 120 or 10x12 · check Floor, Walls… on any item, checked ones add up"}
+          </span>
         </div>
         <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 xl:grid-cols-5">
-          {MEASURES.map((m) => (
+          {measureList.map((m) => (
             <div key={m.key} className="flex flex-col gap-1">
               <span className="text-[14px] font-medium text-label-2">{m.label}</span>
               <MeasureField compact value={measures[m.key] ?? 0} unit={m.unit} label={m.label} onChange={(v) => setMeasure(m.key, v)} />
@@ -213,7 +260,7 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
                     const fill = autoFill(p) ?? fillsFor(p.unit)[0]?.key;
                     if (l?.qty) setQty(estimateId, section.id, p, isMeasured(p.unit) ? l.qty : l.qty + 1, isMeasured(p.unit) ? linkedMeasures(l) : undefined);
                     else setQty(estimateId, section.id, p, fill ? sumMeasures([fill], measures, p.unit) : 1, fill ? [fill] : undefined);
-                    setOpenTrades((s) => new Set(s).add(p.trade));
+                    setOpenTrades((s) => new Set(s).add(bucketKeyOf({ priceItemId: p.id, trade: p.trade } as Line, buckets)));
                     setSearch("");
                   }}
                   className="flex w-full items-center gap-3 border-b border-sep px-4 py-3 text-left last:border-0 active:bg-fill"
@@ -234,10 +281,15 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
 
       {/* Trade groups */}
       <div className="flex flex-col gap-3 px-4 md:px-6">
-        {trades.map((trade) => {
-          const items = templateItems.filter((i) => i.trade === trade);
-          const extraLines = section.lines.filter((l) => l.trade === trade && (!l.priceItemId || !items.some((i) => i.id === l.priceItemId)));
-          const tradeLines = section.lines.filter((l) => l.trade === trade && l.qty > 0);
+        {buckets.map((bucket) => {
+          const trade = bucket.key;
+          const inBucket = (l: Line) => bucketKeyOf(l, buckets) === trade;
+          const hasVanities = bucket.items.some((i) => vanityIds.includes(i.id));
+          const items = bucket.items.filter((i) => !vanityIds.includes(i.id));
+          const extraLines = section.lines.filter(
+            (l) => inBucket(l) && (!l.priceItemId || (!bucket.items.some((i) => i.id === l.priceItemId) && !vanityIds.includes(l.priceItemId))),
+          );
+          const tradeLines = section.lines.filter((l) => inBucket(l) && l.qty > 0);
           const tradeTotal = tradeLines.reduce((a, l) => a + lineTotal(l), 0);
           const notNeeded = section.notNeeded.includes(trade);
           const isOpen = openTrades.has(trade);
@@ -276,6 +328,14 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
 
               {isOpen && (
                 <div className="border-t border-sep">
+                  {hasVanities && (
+                    <VanityCard
+                      vanities={section.vanities ?? []}
+                      onChange={(v) => setVanities(estimateId, section.id, v)}
+                      rows={vanityIds.map((id) => ({ item: itemById.get(id), line: lineFor(id) }))}
+                      onEditLine={(line) => setLineSheet({ open: true, line })}
+                    />
+                  )}
                   {items.map((item) => {
                     const l = lineFor(item.id);
                     const qty = l?.qty ?? 0;
@@ -322,7 +382,10 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
                       {control(l.unit, l.qty, (v) => setLineQty(estimateId, section.id, l.id, v), l.name)}
                     </div>
                   ))}
-                  <button onClick={() => setLineSheet({ open: true, trade })} className="flex w-full items-center gap-2 px-4 py-3 text-[15px] font-medium text-blue active:bg-fill">
+                  <button
+                    onClick={() => setLineSheet({ open: true, trade: bucket.trade, group: bucket.grouped ? bucket.key : undefined })}
+                    className="flex w-full items-center gap-2 px-4 py-3 text-[15px] font-medium text-blue active:bg-fill"
+                  >
                     <Plus size={18} /> Custom item
                   </button>
                 </div>
@@ -349,12 +412,121 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
         onSave={(d) => {
           if (lineSheet.line) updateLine(estimateId, section.id, lineSheet.line.id, d);
           else {
-            addCustomLine(estimateId, section.id, d);
-            setOpenTrades((s) => new Set(s).add(d.trade));
+            addCustomLine(estimateId, section.id, lineSheet.group ? { ...d, group: lineSheet.group } : d);
+            setOpenTrades((s) => new Set(s).add(lineSheet.group ?? d.trade));
           }
         }}
         onDelete={lineSheet.line ? () => setLineQty(estimateId, section.id, lineSheet.line!.id, 0) : undefined}
       />
+    </div>
+  );
+}
+
+/**
+ * Bathroom vanities: pick how many, then each one's cabinet length, top area, 1 or 2 sinks and faucets.
+ * The vanity cabinet, top, sink and faucet lines below add them all up (two 4 ft vanities = 8 ft = $1,500).
+ */
+function VanityCard({
+  vanities,
+  onChange,
+  rows,
+  onEditLine,
+}: {
+  vanities: Vanity[];
+  onChange: (v: Vanity[]) => void;
+  rows: { item?: PriceItem; line?: Line }[];
+  onEditLine: (l: Line) => void;
+}) {
+  const setCount = (n: number) => onChange(Array.from({ length: n }, (_, i) => vanities[i] ?? NEW_VANITY));
+  const patch = (i: number, p: Partial<Vanity>) => onChange(vanities.map((v, j) => (j === i ? { ...v, ...p } : v)));
+  return (
+    <div className="border-b border-sep px-4 py-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="flex-1 text-[16px] font-semibold">How many vanities?</span>
+        <div className="flex rounded-xl bg-fill p-1">
+          {[0, 1, 2, 3].map((n) => (
+            <button
+              key={n}
+              type="button"
+              onClick={() => setCount(n)}
+              aria-pressed={vanities.length === n}
+              className={`tap min-w-14 rounded-lg px-3 py-2 text-[16px] font-semibold ${vanities.length === n ? "bg-accent text-white shadow" : "text-label-2"}`}
+            >
+              {n === 0 ? "None" : n}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {vanities.map((v, i) => (
+        <div key={i} className="mt-3 rounded-xl bg-bg p-3">
+          <div className="mb-2 text-[15px] font-semibold">Vanity {i + 1}</div>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3 lg:grid-cols-4">
+            <label className="flex flex-col gap-1">
+              <span className="text-[14px] font-medium text-label-2">Cabinet length</span>
+              <MeasureField compact value={v.length} unit="lin ft" label={`Vanity ${i + 1} cabinet length`} onChange={(x) => patch(i, { length: x })} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-[14px] font-medium text-label-2">Top area</span>
+              <MeasureField compact value={v.top} unit="sq ft" label={`Vanity ${i + 1} top area`} onChange={(x) => patch(i, { top: x })} />
+            </label>
+            <div className="flex flex-col gap-1">
+              <span className="text-[14px] font-medium text-label-2">Sinks</span>
+              <div className="flex w-fit rounded-xl bg-fill p-1">
+                {([1, 2] as const).map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => patch(i, { sinks: n })}
+                    aria-pressed={v.sinks === n}
+                    aria-label={`Vanity ${i + 1}: ${n} sink${n > 1 ? "s" : ""}`}
+                    className={`tap min-w-12 rounded-lg px-3 py-1.5 text-[16px] font-semibold ${v.sinks === n ? "bg-accent text-white shadow" : "text-label-2"}`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-[14px] font-medium text-label-2">Faucets</span>
+              <Stepper value={v.faucets} onChange={(x) => patch(i, { faucets: Math.max(0, x) })} />
+            </div>
+          </div>
+        </div>
+      ))}
+
+      {vanities.length > 0 && (
+        <div className="mt-3 flex flex-col">
+          {rows.map(({ item, line }) =>
+            item ? (
+              <button
+                key={item.id}
+                type="button"
+                disabled={!line}
+                onClick={() => line && onEditLine(line)}
+                className="flex items-center gap-3 border-b border-sep py-2 text-left last:border-0"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className={`block text-[16px] ${line ? "font-semibold" : "text-label-2"}`}>{line?.name ?? item.name}</span>
+                  <span className="block text-[13px] text-label-2 tabular-nums">
+                    {(line?.unitPrice ?? item.unitPrice) === 0 ? (
+                      <span className="font-semibold text-accent">{line ? "Tap to set price" : "Priced per job"}</span>
+                    ) : (
+                      <>
+                        {money(line?.unitPrice ?? item.unitPrice)} / {item.unit}
+                      </>
+                    )}
+                    {line && <span className="font-semibold text-label"> · {money(lineTotal(line))}</span>}
+                  </span>
+                </span>
+                <span className="shrink-0 text-[16px] font-semibold tabular-nums">
+                  {line ? `${line.qty.toLocaleString()} ${item.unit === "each" ? "" : item.unit}`.trim() : "—"}
+                </span>
+              </button>
+            ) : null,
+          )}
+        </div>
+      )}
     </div>
   );
 }

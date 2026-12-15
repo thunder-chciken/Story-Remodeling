@@ -32,24 +32,32 @@ const rows: Row[] = [
   ["plumb-kitchen-faucet", "Plumbing", "Kitchen faucet, drain & garbage disposal install", "each", 250],
   ["plumb-dishwasher", "Plumbing", "Dishwasher install", "each", 150],
   ["plumb-toilet", "Plumbing", "Toilet install", "each", 125],
-  ["plumb-tub-freestanding", "Plumbing", "Freestanding tub, drain & overflow", "each", 1500],
+  ["plumb-tub-freestanding", "Plumbing", "Freestanding tub drain & valve", "each", 1500],
   ["plumb-tub-freestanding-deck", "Plumbing", "Freestanding tub with deck-mount faucet", "each", 1800],
   ["plumb-angle-stops", "Plumbing", "Angle stops install", "job", 160],
   ["plumb-angle-stop-part", "Plumbing", "Angle stop", "each", 15, true],
-  ["plumb-valve", "Plumbing", "Shower or tub valve install", "each", 350],
-  ["plumb-diverter", "Plumbing", "Shower diverter valve install (3-way)", "each", 500],
+  ["plumb-valve", "Plumbing", "Install shower or tub valve", "each", 350],
+  ["plumb-diverter", "Plumbing", "Install three-way shower diverter valve", "each", 500],
   ["plumb-tub-wall", "Plumbing", "Tub install, wall mount", "each", 400],
+  // Bathroom sheet (owner, 2026-12-14). Price 0 = priced per job, typed on the estimate.
+  ["plumb-toilet-reset", "Plumbing", "Remove & reset toilet", "each", 125],
+  ["plumb-angle-stop-each", "Plumbing", "Replace angle stops", "each", 40],
+  ["plumb-second-sink", "Plumbing", "Add a second sink to a single-sink layout", "job", 0],
+  ["plumb-vanity-faucet", "Plumbing", "Vanity faucet", "each", 0],
   ["plumb-service", "Plumbing", "Service call", "hour", 100],
   ["plumb-service-2", "Plumbing", "Service call, 2 men", "hour", 150],
   // Electrical
   ["elec-outlet", "Electrical", "Add GFCI outlet", "each", 185],
   ["elec-switch", "Electrical", "Add switch", "each", 145],
-  ["elec-can", "Electrical", "Recessed light", "each", 195],
+  ["elec-can", "Electrical", "Add recessed can light", "each", 150],
   ["elec-fixture", "Electrical", "Install light fixture", "each", 125],
-  ["elec-fan", "Electrical", "Bath exhaust fan", "each", 425],
+  ["elec-fan", "Electrical", "Install new exhaust vent", "each", 0],
   ["elec-circuit", "Electrical", "New 20A circuit", "each", 450],
   ["elec-undercab", "Electrical", "Under-cabinet lighting", "lin ft", 35],
-  ["elec-heat", "Electrical", "Heated floor system", "sq ft", 22],
+  ["elec-heat", "Electrical", "Heated floors", "job", 0],
+  ["elec-lighted-mirror", "Electrical", "Lighted mirror", "each", 0],
+  ["elec-lighted-niche", "Electrical", "Lighted niche", "each", 0],
+  ["elec-lighted-vanity", "Electrical", "Lighted vanity", "each", 0],
   // HVAC
   ["hvac-vent", "HVAC", "Relocate / add vent", "each", 325],
   ["hvac-hood", "HVAC", "Range hood ducting", "each", 550],
@@ -59,15 +67,16 @@ const rows: Row[] = [
   ["dw-waterproof", "Insulation & Drywall", "Waterproofing membrane", "sq ft", 4],
   ["dw-insulation", "Insulation & Drywall", "Insulation", "sq ft", 1.85],
   ["dw-patch", "Insulation & Drywall", "Drywall patch", "each", 175],
+  ["dw-bath", "Insulation & Drywall", "Drywall", "job", 0],
   // Tile: REAL prices from the owner's tile & flooring sheet (2026-12-14)
   ["tile-install-std", "Tile", "Tile install, 12x24 or smaller", "sq ft", 5.25],
   ["tile-install-large", "Tile", "Tile install, larger than 12x24", "sq ft", 6.25],
   ["tile-stone", "Tile", "Natural stone / marble install", "sq ft", 10],
   ["tile-accent-wall", "Tile", "Accent wall", "sq ft", 10],
   ["tile-backsplash", "Tile", "Backsplash", "job", 1500],
-  ["tile-shower-traditional", "Tile", "Traditional shower", "each", 4250],
-  ["tile-shower-zero-entry", "Tile", "Zero-entry shower", "each", 5500],
-  ["tile-tub-surround", "Tile", "Tub surround", "each", 3500],
+  ["tile-shower-traditional", "Tile", "Traditional shower", "job", 4250],
+  ["tile-shower-zero-entry", "Tile", "Zero-entry (curbless) shower", "job", 5500],
+  ["tile-tub-surround", "Tile", "Tub surround", "job", 3500],
   ["tile-reglaze-tub", "Tile", "Re-glaze tub", "each", 950],
   // Tile material is quoted by the store the customer picks from: type the quote in. Shower pan is part
   // of the shower packages and grout & sealing are in the install price, so they are not separate items.
@@ -104,6 +113,9 @@ const rows: Row[] = [
   ["cab-upper", "Cabinets & Countertops", "Upper cabinets (installed)", "lin ft", 275, true],
   ["cab-vanity", "Cabinets & Countertops", "Vanity cabinet (installed)", "each", 950, true],
   ["cab-hardware", "Cabinets & Countertops", "Cabinet hardware", "each", 12, true],
+  ["cab-vanity-lf", "Cabinets & Countertops", "Vanity cabinet", "lin ft", 187.5],
+  ["ctop-vanity", "Cabinets & Countertops", "Vanity top", "sq ft", 72],
+  ["cab-vanity-sink", "Cabinets & Countertops", "Vanity sink", "each", 50],
   ["ctop-quartz", "Cabinets & Countertops", "Quartz countertop", "sq ft", 85, true],
   ["ctop-granite", "Cabinets & Countertops", "Granite countertop", "sq ft", 70, true],
   ["ctop-laminate", "Cabinets & Countertops", "Laminate countertop", "lin ft", 45, true],
@@ -118,6 +130,7 @@ const rows: Row[] = [
   ["fix-accessories", "Fixtures & Hardware", "Bath accessories set", "each", 225, true],
   ["fix-grabbar", "Fixtures & Hardware", "Grab bar", "each", 125, true],
   ["fix-appliance", "Fixtures & Hardware", "Appliance install", "each", 175],
+  ["bath-freestanding-swap", "Fixtures & Hardware", "Remove bathtub & install freestanding tub", "job", 0],
   // Doors, trim, windows
   ["door-interior", "Doors, Trim & Windows", "Interior door (installed)", "each", 425, true],
   ["door-pocket", "Doors, Trim & Windows", "Pocket door (installed)", "each", 950, true],
@@ -133,6 +146,10 @@ const rows: Row[] = [
   ["paint-room", "Painting", "Paint room (walls only, avg)", "room", 450],
   ["paint-prep", "Painting", "Surface prep & patching", "hour", 55],
   ["paint-primer", "Painting", "Prime (stain block / new drywall)", "sq ft", 0.65],
+  ["paint-walls-job", "Painting", "Paint walls", "job", 0],
+  ["paint-ceiling-job", "Painting", "Paint ceiling", "job", 0],
+  ["paint-trim-job", "Painting", "Paint trim", "job", 0],
+  ["paint-doors-job", "Painting", "Paint doors", "job", 0],
   // Exterior
   ["ext-body", "Exterior", "Paint siding / body", "sq ft", 2.25],
   ["ext-trim", "Exterior", "Paint exterior trim & fascia", "lin ft", 3.5],
@@ -145,6 +162,9 @@ const rows: Row[] = [
   ["ext-fence", "Exterior", "Stain / paint fence", "lin ft", 6],
   // Cleanup
   ["clean-dumpster", "Cleanup & Disposal", "Dumpster", "each", 650],
+  ["clean-dumpster-sm", "Cleanup & Disposal", "Small dumpster", "each", 300],
+  ["clean-dumpster-md", "Cleanup & Disposal", "Medium dumpster", "each", 350],
+  ["clean-dumpster-lg", "Cleanup & Disposal", "Large dumpster", "each", 450],
   ["clean-haul", "Cleanup & Disposal", "Debris haul-off", "job", 350],
   ["clean-final", "Cleanup & Disposal", "Final clean", "job", 250],
   ["clean-protect", "Cleanup & Disposal", "Floor & furniture protection", "job", 150],
@@ -181,19 +201,28 @@ const FLOOR_EXTRAS = [
   "floor-self-level", "floor-quarter-round", "floor-baseboard-rr", "floor-baseboard-new", "floor-transition-custom",
   "floor-rr-toilet", "floor-rr-sink", "floor-rr-vanity", "floor-move-furniture", "floor-delivery", "floor-dump",
 ];
-const BATH_TILE = [
-  ...TILE_INSTALL, "tile-accent-wall", "tile-shower-traditional", "tile-shower-zero-entry", "tile-tub-surround", "tile-reglaze-tub",
-  "tile-material", ...TILE_EXTRAS,
-];
 const KITCHEN_TILE = ["tile-backsplash", ...TILE_INSTALL, "tile-accent-wall", "tile-material", ...TILE_EXTRAS];
 const WOOD_FLOORS = ["floor-lvp", "floor-laminate", "floor-engineered", "floor-sf-install", "floor-sf-finish"];
 
+/** The owner's bathroom sheet (2026-12-14): his headings, in his order. */
+const BATH_GROUPS: { name: string; itemIds: string[] }[] = [
+  { name: "Shower & Tub Options", itemIds: ["tile-tub-surround", "tile-shower-traditional", "tile-shower-zero-entry", "bath-freestanding-swap"] },
+  { name: "Vanity & Top", itemIds: ["cab-vanity-lf", "ctop-vanity", "cab-vanity-sink", "plumb-second-sink", "plumb-vanity-faucet"] },
+  {
+    name: "Plumbing",
+    itemIds: ["plumb-toilet-reset", "plumb-tub-freestanding", "plumb-tub-freestanding-deck", "plumb-valve", "plumb-diverter", "plumb-tub-wall", "plumb-angle-stop-each"],
+  },
+  { name: "Electrical", itemIds: ["elec-can", "elec-fan", "elec-lighted-mirror", "elec-lighted-niche", "elec-heat", "elec-lighted-vanity"] },
+  { name: "Drywall & Painting", itemIds: ["dw-bath", "paint-walls-job", "paint-ceiling-job", "paint-trim-job", "paint-doors-job"] },
+  { name: "Dumpster Rental", itemIds: ["clean-dumpster-sm", "clean-dumpster-md", "clean-dumpster-lg"] },
+];
+
 /**
- * Real-price updates, in order. A device still on the sample price book applies every
- * update newer than the version it saved: retired items are removed, the listed items
- * are replaced with the seed copy, and added to the sections that list them.
+ * Real-price updates, in order. A device still on the sample price book applies every update newer than the
+ * version it saved: retired items are removed, the listed items are replaced with the seed copy and added to the
+ * sections that list them, and listed templates are replaced with the seed copy.
  */
-export const SEED_UPGRADES: { version: number; retired: string[]; ids: string[] }[] = [
+export const SEED_UPGRADES: { version: number; retired: string[]; ids: string[]; templates?: string[] }[] = [
   {
     version: 2, // owner's plumbing list
     retired: ["plumb-roughin-bath", "plumb-roughin-kitchen", "plumb-vanity", "plumb-tub", "plumb-sink", "plumb-drain", "plumb-relocate"],
@@ -212,6 +241,12 @@ export const SEED_UPGRADES: { version: number; retired: string[]; ids: string[] 
     retired: ["tile-pan", "tile-grout", "floor-transition", "floor-baseboard"],
     ids: ["floor-carpet", "tile-material", "floor-underlay", "demo-hardie", ...TILE_EXTRAS, ...FLOOR_EXTRAS],
   },
+  {
+    version: 5, // owner's bathroom sheet: Bathroom Remodel shows exactly his list, under his headings
+    retired: [],
+    ids: BATH_GROUPS.flatMap((g) => g.itemIds),
+    templates: ["bathroom"],
+  },
 ];
 
 /** Bump (by adding to SEED_UPGRADES) when seed prices change so saved sample price books pick up the change. */
@@ -222,21 +257,11 @@ export const SEED_TEMPLATES: SectionTemplate[] = [
     id: "bathroom",
     name: "Bathroom Remodel",
     icon: "Bath",
-    itemIds: [
-      "demo-bath", "demo-tile", "demo-lvp", "demo-sheet-vinyl", "demo-hardie", "demo-tub", "frame-niche", "frame-blocking", "frame-subfloor",
-      ...BATH_PLUMBING,
-      "elec-outlet", "elec-switch", "elec-can", "elec-fixture", "elec-fan", "elec-heat",
-      "dw-hang", "dw-cement", "dw-waterproof",
-      ...BATH_TILE,
-      "floor-lvp", "floor-self-level", "floor-quarter-round", "floor-baseboard-rr", "floor-baseboard-new", "floor-rr-toilet", "floor-rr-sink", "floor-rr-vanity",
-      "floor-delivery", "floor-dump",
-      "cab-vanity", "cab-hardware",
-      "fix-toilet", "fix-vanity-top", "fix-faucet", "fix-shower-trim", "fix-glass", "fix-tub", "fix-mirror", "fix-accessories", "fix-grabbar",
-      "door-interior", "trim-casing",
-      "paint-walls", "paint-ceiling", "paint-trim", "paint-door",
-      "clean-dumpster", "clean-haul", "clean-final",
-      "permit-building", "permit-trade",
-    ],
+    itemIds: BATH_GROUPS.flatMap((g) => g.itemIds),
+    groups: BATH_GROUPS,
+    measures: ["showerWalls", "showerFloor", "bathFloor", "showerCeiling", "accentWall"],
+    measuresOnly: true,
+    vanities: true,
   },
   {
     id: "kitchen",
@@ -262,7 +287,7 @@ export const SEED_TEMPLATES: SectionTemplate[] = [
     id: "interior-paint",
     name: "Interior Painting",
     icon: "PaintRoller",
-    itemIds: [...byTrade("Painting"), "dw-patch", "trim-casing", "clean-protect", "clean-final"],
+    itemIds: [...byTrade("Painting").filter((id) => !id.endsWith("-job")), "dw-patch", "trim-casing", "clean-protect", "clean-final"],
   },
   {
     id: "exterior-paint",

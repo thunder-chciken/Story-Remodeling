@@ -3,7 +3,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { useEffect, useState } from "react";
-import { linkedMeasures, sumMeasures, type Customer, type Estimate, type Line, type Measures, type PriceItem, type Section, type SectionTemplate, type SendEvent, type Settings, type Trade } from "./types";
+import { VANITY_ITEMS, linkedMeasures, sumMeasures, type Customer, type Estimate, type Line, type Measures, type PriceItem, type Section, type SectionTemplate, type SendEvent, type Settings, type Vanity } from "./types";
 import { DEFAULT_SETTINGS, SEED_PRICE_ITEMS, SEED_TEMPLATES, SEED_UPGRADES, SEED_VERSION } from "./seed";
 
 export const uid = () =>
@@ -50,7 +50,9 @@ interface State {
   setMeasure: (estimateId: string, sectionId: string, key: keyof Measures, value: number) => void;
   updateLine: (estimateId: string, sectionId: string, lineId: string, patch: Partial<Line>) => void;
   addCustomLine: (estimateId: string, sectionId: string, line: Omit<Line, "id">) => void;
-  toggleNotNeeded: (estimateId: string, sectionId: string, trade: Trade) => void;
+  toggleNotNeeded: (estimateId: string, sectionId: string, trade: string) => void;
+  /** Bathroom: save each vanity's details and fill the vanity cabinet, top, sink and faucet lines from them. */
+  setVanities: (estimateId: string, sectionId: string, vanities: Vanity[]) => void;
   logEvent: (estimateId: string, ev: Omit<SendEvent, "at">) => void;
 
   // backup
@@ -78,6 +80,11 @@ function upgradeSeed(st: State, fromVersion: number): State {
       const ordered = seedOrder.filter((id) => want.has(id));
       return { ...t, itemIds: [...ordered, ...kept.filter((id) => !ordered.includes(id))] };
     });
+    // Templates the owner redesigned are replaced whole (headings, measurements and item list).
+    for (const id of up.templates ?? []) {
+      const fresh = SEED_TEMPLATES.find((x) => x.id === id);
+      if (fresh) templates = templates.some((t) => t.id === id) ? templates.map((t) => (t.id === id ? fresh : t)) : [...templates, fresh];
+    }
   }
   return { ...st, priceItems, templates, seedVersion: SEED_VERSION };
 }
@@ -257,7 +264,31 @@ export const useStore = create<State>()(
                 qty: q,
                 linked,
               };
-              return { ...sec, lines: [...sec.lines, line], notNeeded: sec.notNeeded.filter((t) => t !== item.trade) };
+              const group = s.templates.find((t) => t.id === sec.templateId)?.groups?.find((g) => g.itemIds.includes(item.id))?.name;
+              return { ...sec, lines: [...sec.lines, line], notNeeded: sec.notNeeded.filter((t) => t !== item.trade && t !== group) };
+            }),
+          ),
+        })),
+      setVanities: (estimateId, sectionId, vanities) =>
+        set((s) => ({
+          estimates: mapEstimate(s.estimates, estimateId, (e) =>
+            mapSection(e, sectionId, (sec) => {
+              const sum = (f: (v: Vanity) => number) => Math.round(vanities.reduce((a, v) => a + (f(v) || 0), 0) * 100) / 100;
+              const want: [string, number][] = [
+                [VANITY_ITEMS.cabinet, sum((v) => v.length)],
+                [VANITY_ITEMS.top, sum((v) => v.top)],
+                [VANITY_ITEMS.sinks, sum((v) => v.sinks)],
+                [VANITY_ITEMS.faucets, sum((v) => v.faucets)],
+              ];
+              let lines = sec.lines;
+              for (const [id, qty] of want) {
+                const existing = lines.find((l) => l.priceItemId === id);
+                const item = s.priceItems.find((p) => p.id === id);
+                if (existing) lines = qty > 0 ? lines.map((l) => (l === existing ? { ...l, qty, linked: undefined } : l)) : lines.filter((l) => l !== existing);
+                else if (qty > 0 && item)
+                  lines = [...lines, { id: uid(), priceItemId: id, trade: item.trade, name: item.name, unit: item.unit, unitPrice: item.unitPrice, taxable: item.taxable, qty }];
+              }
+              return { ...sec, vanities, lines, notNeeded: vanities.length ? sec.notNeeded.filter((t) => t !== "Vanity & Top") : sec.notNeeded };
             }),
           ),
         })),
@@ -309,7 +340,7 @@ export const useStore = create<State>()(
             mapSection(e, sectionId, (sec) => ({
               ...sec,
               lines: [...sec.lines, { ...line, id: uid() }],
-              notNeeded: sec.notNeeded.filter((t) => t !== line.trade),
+              notNeeded: sec.notNeeded.filter((t) => t !== line.trade && t !== line.group),
             })),
           ),
         })),

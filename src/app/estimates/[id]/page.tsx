@@ -5,8 +5,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, Copy, MapPin, Phone, Mail, Plus, Send, Trash2, MoreHorizontal } from "lucide-react";
 import { useCustomer, useEstimate, useStore } from "@/lib/store";
 import { estimateTotals, money, money0, sectionTotals } from "@/lib/calc";
-import type { PriceItem } from "@/lib/types";
-import SectionEditor, { reviewedCount, sectionTrades } from "@/components/SectionEditor";
+import SectionEditor, { reviewedCount, sectionBuckets } from "@/components/SectionEditor";
 import SectionIcon from "@/components/SectionIcon";
 import TotalBar from "@/components/TotalBar";
 import { Button, Field, Group, Sheet, StatusPill, TextArea } from "@/components/ui";
@@ -76,8 +75,7 @@ export default function EstimateWorkspace() {
       <div className="mx-4 flex flex-col gap-2">
         {est.sections.map((s) => {
           const tpl = templates.find((t) => t.id === s.templateId);
-          const tplItems = (tpl?.itemIds ?? []).map((i) => itemById.get(i)).filter((x): x is PriceItem => !!x);
-          const trades = sectionTrades(s, tplItems);
+          const trades = sectionBuckets(s, tpl, itemById);
           const reviewed = reviewedCount(s, trades);
           const active = s.id === selected;
           return (
@@ -92,7 +90,7 @@ export default function EstimateWorkspace() {
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[17px] font-semibold">{s.name}</span>
                 <span className={`block text-[13px] ${active ? "lg:text-white/70" : ""} text-label-2`}>
-                  {trades.length ? `${reviewed}/${trades.length} trades` : `${s.lines.length} items`}
+                  {trades.length ? `${reviewed}/${trades.length} ${tpl?.groups ? "reviewed" : "trades"}` : `${s.lines.length} items`}
                 </span>
               </span>
               <span className="text-[16px] font-semibold tabular-nums">{money0(sectionTotals(s).subtotal)}</span>

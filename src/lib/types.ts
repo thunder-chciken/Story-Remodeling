@@ -40,7 +40,26 @@ export interface SectionTemplate {
   name: string;
   icon: string; // lucide icon name
   itemIds: string[]; // price items shown by default, grouped by trade in the UI
+  /** Owner-defined headings (e.g. "Shower & Tub Options") shown in place of trades, in this order. */
+  groups?: { name: string; itemIds: string[] }[];
+  /** Which measurements the section asks for. Default: Floor, Walls, Ceiling, Roof, Perimeter. */
+  measures?: (keyof Measures)[];
+  /** Measurements are for the record only: they don't fill item quantities. */
+  measuresOnly?: boolean;
+  /** Ask for each vanity's length, top, sinks and faucets, and fill the vanity items from them. */
+  vanities?: boolean;
 }
+
+/** One vanity in a bathroom: cabinet length (lin ft), top area (sq ft), 1 or 2 sinks, and faucets. */
+export interface Vanity {
+  length: number;
+  top: number;
+  sinks: 1 | 2;
+  faucets: number;
+}
+
+/** Price items the vanity details fill: cabinet by the foot, top by the sq ft, sinks and faucets each. */
+export const VANITY_ITEMS = { cabinet: "cab-vanity-lf", top: "ctop-vanity", sinks: "cab-vanity-sink", faucets: "plumb-vanity-faucet" } as const;
 
 /** A line on an estimate. Price, name and unit are copied (snapshotted) from the price book when added. */
 export interface Line {
@@ -59,6 +78,8 @@ export interface Line {
   linked?: (keyof Measures)[];
   /** @deprecated single link from before chips could stack; read through linkedMeasures(). */
   measure?: keyof Measures;
+  /** The template heading a custom item was added under, so it stays there. */
+  group?: string;
 }
 
 export interface Section {
@@ -67,8 +88,9 @@ export interface Section {
   name: string;
   notes: string;
   lines: Line[];
-  notNeeded: Trade[]; // trades the estimator marked "not needed"
+  notNeeded: string[]; // trades or template headings the estimator marked "not needed"
   measures?: Measures; // areas taken on site, used to fill sq ft / lin ft items
+  vanities?: Vanity[]; // bathroom: one entry per vanity
 }
 
 /** On-site measurements for a section. Areas in sq ft, perimeter in lin ft. */
@@ -78,6 +100,12 @@ export interface Measures {
   ceiling?: number;
   roof?: number;
   perimeter?: number;
+  // Bathroom (owner's sheet): taken for the record, no charge on their own
+  showerWalls?: number;
+  showerFloor?: number;
+  bathFloor?: number;
+  showerCeiling?: number;
+  accentWall?: number;
 }
 
 export const MEASURES: { key: keyof Measures; label: string; unit: Unit }[] = [
@@ -86,7 +114,19 @@ export const MEASURES: { key: keyof Measures; label: string; unit: Unit }[] = [
   { key: "ceiling", label: "Ceiling", unit: "sq ft" },
   { key: "roof", label: "Roof", unit: "sq ft" },
   { key: "perimeter", label: "Perimeter / trim", unit: "lin ft" },
+  { key: "showerWalls", label: "Shower walls", unit: "sq ft" },
+  { key: "showerFloor", label: "Shower floor", unit: "sq ft" },
+  { key: "bathFloor", label: "Bathroom floor", unit: "sq ft" },
+  { key: "showerCeiling", label: "Shower ceiling", unit: "sq ft" },
+  { key: "accentWall", label: "Accent wall", unit: "sq ft" },
 ];
+
+/** The measurements a section shows: its template's list, or the standard five. */
+export const DEFAULT_MEASURE_KEYS: (keyof Measures)[] = ["floor", "walls", "ceiling", "roof", "perimeter"];
+export const measuresFor = (tpl?: Pick<SectionTemplate, "measures">) => {
+  const keys = tpl?.measures ?? DEFAULT_MEASURE_KEYS;
+  return keys.map((k) => MEASURES.find((m) => m.key === k)!).filter(Boolean);
+};
 
 /**
  * The measurement an item is usually priced from, read from its name: floors, tile and floor demo use Floor,

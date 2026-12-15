@@ -94,6 +94,14 @@ const DESCRIBE: Record<string, (args: never, before: St, after: St) => Desc | nu
     target: where(a, eid, sid),
     detail: `${line.name}: ${line.qty} ${line.unit} × ${money(line.unitPrice)}`,
   }),
+  setVanities: ([eid, sid, list]: [string, string, { length: number; top: number; sinks: number; faucets: number }[]], _b, a) => ({
+    action: "Set vanities",
+    target: where(a, eid, sid),
+    detail: list.length
+      ? list.map((v, i) => `#${i + 1}: ${v.length || 0} ft, top ${v.top || 0} sq ft, ${v.sinks} sink${v.sinks > 1 ? "s" : ""}, ${v.faucets} faucet${v.faucets === 1 ? "" : "s"}`).join(" · ")
+      : "No vanity",
+    key: `van|${sid}`,
+  }),
   toggleNotNeeded: ([eid, sid, trade]: [string, string, string], b, a) => {
     const nowOff = sec(est(a, eid), sid)?.notNeeded.includes(trade as never);
     void b;
