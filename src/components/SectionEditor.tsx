@@ -334,6 +334,7 @@ export default function SectionEditor({ estimateId, section, onDeleted }: { esti
                       onChange={(v) => setVanities(estimateId, section.id, v)}
                       rows={vanityIds.map((id) => ({ item: itemById.get(id), line: lineFor(id) }))}
                       onEditLine={(line) => setLineSheet({ open: true, line })}
+                      onRate={(line, unitPrice) => updateLine(estimateId, section.id, line.id, { unitPrice })}
                     />
                   )}
                   {items.map((item) => {
@@ -431,11 +432,13 @@ function VanityCard({
   onChange,
   rows,
   onEditLine,
+  onRate,
 }: {
   vanities: Vanity[];
   onChange: (v: Vanity[]) => void;
   rows: { item?: PriceItem; line?: Line }[];
   onEditLine: (l: Line) => void;
+  onRate: (l: Line, price: number) => void;
 }) {
   const setCount = (n: number) => onChange(Array.from({ length: n }, (_, i) => vanities[i] ?? NEW_VANITY));
   const patch = (i: number, p: Partial<Vanity>) => onChange(vanities.map((v, j) => (j === i ? { ...v, ...p } : v)));
@@ -499,34 +502,82 @@ function VanityCard({
         <div className="mt-3 flex flex-col">
           {rows.map(({ item, line }) =>
             item ? (
-              <button
-                key={item.id}
-                type="button"
-                disabled={!line}
-                onClick={() => line && onEditLine(line)}
-                className="flex items-center gap-3 border-b border-sep py-2 text-left last:border-0"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className={`block text-[16px] ${line ? "font-semibold" : "text-label-2"}`}>{line?.name ?? item.name}</span>
-                  <span className="block text-[13px] text-label-2 tabular-nums">
-                    {(line?.unitPrice ?? item.unitPrice) === 0 ? (
-                      <span className="font-semibold text-accent">{line ? "Tap to set price" : "Priced per job"}</span>
-                    ) : (
-                      <>
-                        {money(line?.unitPrice ?? item.unitPrice)} / {item.unit}
-                      </>
-                    )}
-                    {line && <span className="font-semibold text-label"> · {money(lineTotal(line))}</span>}
-                  </span>
-                </span>
-                <span className="shrink-0 text-[16px] font-semibold tabular-nums">
-                  {line ? `${line.qty.toLocaleString()} ${item.unit === "each" ? "" : item.unit}`.trim() : "—"}
-                </span>
-              </button>
+              <div key={item.id} className="flex flex-col gap-1.5 border-b border-sep py-2.5 last:border-0">
+                <div className="flex items-baseline gap-3">
+                  <button
+                    type="button"
+                    disabled={!line}
+                    onClick={() => line && onEditLine(line)}
+                    className={`min-w-0 flex-1 text-left text-[16px] ${line ? "font-semibold" : "text-label-2"}`}
+                  >
+                    {line?.name ?? item.name}
+                  </button>
+                  <span className="shrink-0 text-[16px] font-semibold tabular-nums">{line ? money(lineTotal(line)) : "—"}</span>
+                </div>
+                <div className="flex items-center justify-end gap-2 text-[15px] text-label-2 tabular-nums">
+                  <span>{line ? `${line.qty.toLocaleString()} ${item.unit === "each" ? "" : item.unit}`.trim() : "Not added"}</span>
+                  <span aria-hidden>×</span>
+                  <RateField
+                    value={line?.unitPrice ?? item.unitPrice}
+                    unit={item.unit}
+                    label={`${item.name} rate`}
+                    disabled={!line}
+                    onChange={(v) => line && onRate(line, v)}
+                  />
+                </div>
+              </div>
             ) : null,
           )}
+          <p className="pt-2 text-[13px] text-label-2">Rates start at the price book price. Change one here for this estimate only.</p>
         </div>
       )}
     </div>
+  );
+}
+
+/** Dollar rate for one vanity line, editable for this estimate. Blank means a custom price not set yet. */
+function RateField({ value, onChange, unit, label, disabled }: { value: number; onChange: (v: number) => void; unit: string; label: string; disabled?: boolean }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = draft ?? (value ? (Number.isInteger(value) ? String(value) : value.toFixed(2)) : "");
+  const parse = (t: string) => Number(t.replace(/[$,\s]/g, ""));
+  const commit = () => {
+    if (draft === null) return;
+    const n = parse(draft);
+    if (draft.trim() === "") onChange(0);
+    else if (!Number.isNaN(n) && n >= 0) onChange(n);
+    setDraft(null);
+  };
+  return (
+    <label
+      className={`flex h-10 w-[180px] items-center gap-1 rounded-full px-3 ring-2 transition-colors ${
+        disabled ? "bg-fill opacity-50 ring-transparent" : "bg-fill ring-transparent focus-within:ring-accent"
+      }`}
+    >
+      <span className="text-[16px] text-label-2">$</span>
+      <input
+        inputMode="decimal"
+        enterKeyHint="done"
+        disabled={disabled}
+        value={shown}
+        placeholder="Price"
+        onChange={(e) => {
+          setDraft(e.target.value);
+          const n = parse(e.target.value);
+          if (e.target.value.trim() !== "" && !Number.isNaN(n) && n >= 0) onChange(n);
+        }}
+        onFocus={(e) => e.currentTarget.select()}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Escape") {
+            setDraft(null);
+            e.currentTarget.blur();
+          }
+        }}
+        className="h-9 min-w-0 flex-1 bg-transparent text-right text-[17px] font-semibold tabular-nums outline-none placeholder:font-normal placeholder:text-accent"
+        aria-label={label}
+      />
+      <span className="shrink-0 text-[14px] text-label-2">/ {unit}</span>
+    </label>
   );
 }
