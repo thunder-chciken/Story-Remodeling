@@ -11,7 +11,7 @@ import { ADMIN_COOKIE_NAME, isAdmin, memberFromRequest, SESSION_COOKIE_NAME } fr
  */
 const OPEN_PAGES = ["/login", "/invite", "/admin"];
 // /api/team/ping checks the sign-in itself, so it can tell "waiting for approval" apart from "signed out".
-const OPEN_API = ["/api/auth/", "/api/admin/", "/api/schedule/cron", "/api/team/ping"];
+const OPEN_API = ["/api/auth/", "/api/admin/", "/api/schedule/cron", "/api/team/ping", "/api/version"];
 
 const under = (p: string, base: string) => p === base.replace(/\/$/, "") || p.startsWith(base.endsWith("/") ? base : `${base}/`);
 

@@ -6,6 +6,7 @@ import { LayoutDashboard, CalendarClock, FileText, Users, BookOpen, Settings as 
 import { useHydrated, useStore } from "@/lib/store";
 import { useEffect } from "react";
 import TeamGate from "./TeamGate";
+import UpdateBar from "./UpdateBar";
 import { installTracking } from "@/lib/team/track";
 import { signOut, useTeam } from "@/lib/team/client";
 
@@ -37,7 +38,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const topLevel = tabs.some((t) => t.href === path);
 
   // Sign-in, invite and admin pages stand on their own: no app chrome, no sign-in check.
-  if (["/admin", "/login", "/invite"].some((p) => path === p || path.startsWith(`${p}/`))) return <>{children}</>;
+  if (["/admin", "/login", "/invite"].some((p) => path === p || path.startsWith(`${p}/`)))
+    return (
+      <>
+        {children}
+        <UpdateBar />
+      </>
+    );
 
   if (!hydrated) return <div className="min-h-dvh" aria-busy="true" />;
 
@@ -122,6 +129,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </nav>
       )}
+      <UpdateBar aboveTabs={topLevel} sidebar />
     </div>
     </TeamGate>
   );
