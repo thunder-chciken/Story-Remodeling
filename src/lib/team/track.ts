@@ -112,6 +112,8 @@ const DESCRIBE: Record<string, (args: never, before: St, after: St) => Desc | nu
     target: estName(a, est(a, eid)),
     detail: ev.to ?? "",
   }),
+  addPhoto: ([eid]: [string], _b, a) => ({ action: "Added photo", target: estName(a, est(a, eid)), detail: `${est(a, eid)?.photos?.length ?? 0} photos now` }),
+  removePhoto: ([eid]: [string], _b, a) => ({ action: "Removed photo", target: estName(a, est(a, eid)), detail: `${est(a, eid)?.photos?.length ?? 0} photos left` }),
   importAll: () => ({ action: "Restored a backup" }),
 };
 

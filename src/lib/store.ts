@@ -3,7 +3,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { useEffect, useState } from "react";
-import { VANITY_ITEMS, linkedMeasures, sumMeasures, type Customer, type Estimate, type Line, type Measures, type PriceItem, type Section, type SectionTemplate, type SendEvent, type Settings, type Vanity } from "./types";
+import { VANITY_ITEMS, linkedMeasures, sumMeasures, type Customer, type Estimate, type EstimatePhoto, type Line, type Measures, type PriceItem, type Section, type SectionTemplate, type SendEvent, type Settings, type Vanity } from "./types";
 import { DEFAULT_SETTINGS, SEED_PRICE_ITEMS, SEED_TEMPLATES, SEED_UPGRADES, SEED_VERSION } from "./seed";
 
 export const uid = () =>
@@ -54,6 +54,8 @@ interface State {
   /** Bathroom: save each vanity's details and fill the vanity cabinet, top, sink and faucet lines from them. */
   setVanities: (estimateId: string, sectionId: string, vanities: Vanity[]) => void;
   logEvent: (estimateId: string, ev: Omit<SendEvent, "at">) => void;
+  addPhoto: (estimateId: string, photo: EstimatePhoto) => void;
+  removePhoto: (estimateId: string, photoId: string) => void;
 
   // backup
   importAll: (data: Partial<Pick<State, "settings" | "priceItems" | "templates" | "customers" | "estimates">>) => void;
@@ -184,6 +186,9 @@ export const useStore = create<State>()(
         return est;
       },
       updateEstimate: (id, patch) => set((s) => ({ estimates: mapEstimate(s.estimates, id, (e) => ({ ...e, ...patch })) })),
+      addPhoto: (id, photo) => set((s) => ({ estimates: mapEstimate(s.estimates, id, (e) => ({ ...e, photos: [...(e.photos ?? []), photo] })) })),
+      removePhoto: (id, photoId) =>
+        set((s) => ({ estimates: mapEstimate(s.estimates, id, (e) => ({ ...e, photos: (e.photos ?? []).filter((p) => p.id !== photoId) })) })),
       removeEstimate: (id) => set((s) => ({ estimates: s.estimates.filter((e) => e.id !== id) })),
       duplicateEstimate: (id) => {
         const src = get().estimates.find((e) => e.id === id);

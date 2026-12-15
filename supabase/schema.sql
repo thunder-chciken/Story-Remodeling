@@ -128,3 +128,8 @@ create table if not exists team_snapshots (
 alter table team_snapshots enable row level security;
 grant select, insert, update, delete on public.team_snapshots to service_role;
 notify pgrst, 'reload schema';
+
+-- Job photos: a private storage bucket. Only the server (service role) reads and writes it.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('estimate-photos', 'estimate-photos', false, 5242880, array['image/jpeg'])
+on conflict (id) do nothing;

@@ -171,6 +171,13 @@ export interface SendEvent {
   to?: string;
 }
 
+/** A job photo. The picture itself is stored online; path is its address there. */
+export interface EstimatePhoto {
+  id: string;
+  path: string;
+  at: string;
+}
+
 export interface Estimate {
   id: string;
   number: number;
@@ -184,6 +191,7 @@ export interface Estimate {
   createdAt: string;
   updatedAt: string;
   events: SendEvent[];
+  photos?: EstimatePhoto[];
 }
 
 export interface Customer {

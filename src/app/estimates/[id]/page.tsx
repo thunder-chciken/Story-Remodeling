@@ -8,6 +8,7 @@ import { estimateTotals, money, money0, sectionTotals } from "@/lib/calc";
 import SectionEditor, { reviewedCount, sectionBuckets } from "@/components/SectionEditor";
 import SectionIcon from "@/components/SectionIcon";
 import TotalBar from "@/components/TotalBar";
+import EstimatePhotos from "@/components/EstimatePhotos";
 import { Button, Field, Group, Sheet, StatusPill, TextArea } from "@/components/ui";
 
 export default function EstimateWorkspace() {
@@ -98,6 +99,7 @@ export default function EstimateWorkspace() {
             </button>
           );
         })}
+        <EstimatePhotos est={est} />
         <button onClick={() => setAddOpen(true)} className="tap flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-sep py-4 text-[16px] font-semibold text-accent">
           <Plus size={20} /> Add Section
         </button>
