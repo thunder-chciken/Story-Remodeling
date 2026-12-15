@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, ChevronLeft, Copy, KeyRound, LogOut, Mail, MapPin, MonitorSmartphone, RefreshCw, ShieldCheck, Trash2, UserPlus } from "lucide-react";
-import type { ActivityEntry, TeamSession } from "@/lib/team/types";
+import { Check, ChevronLeft, Copy, Eye, KeyRound, LogOut, Mail, MapPin, MonitorSmartphone, RefreshCw, ShieldCheck, Trash2, UserPlus } from "lucide-react";
+import type { ActivityEntry, DeviceSnapshot, TeamSession } from "@/lib/team/types";
+import { enterView } from "@/lib/team/view";
 import { INVITE_DAYS } from "@/lib/team/types";
 import { useStore } from "@/lib/store";
 
@@ -11,7 +12,7 @@ type AdminUser = {
   id: string; name: string; email: string; createdAt: string; joinedAt: string | null;
   invitedAt: string | null; inviteExpiresAt: string | null; approvedAt: string | null; deletedAt: string | null;
 };
-type Data = { hasPasscode: boolean; signedIn: boolean; users?: AdminUser[]; sessions?: TeamSession[]; activity?: ActivityEntry[] };
+type Data = { hasPasscode: boolean; signedIn: boolean; users?: AdminUser[]; sessions?: TeamSession[]; activity?: ActivityEntry[]; snapshots?: DeviceSnapshot[] };
 type Tab = "changes" | "devices" | "users";
 
 const api = async (url: string, init?: RequestInit) => {
@@ -154,7 +155,7 @@ export default function AdminPage() {
           <Changes activity={activity} users={users} userFilter={userFilter} setUserFilter={changeFilter} loadMore={loadMore} noMore={noMore || activity.length < 300} />
         )}
         {tab === "devices" && <Devices sessions={data.sessions ?? []} nameOf={nameOf} reload={load} now={now} />}
-        {tab === "users" && <Users users={users} sessions={data.sessions ?? []} reload={load} now={now} />}
+        {tab === "users" && <Users users={users} sessions={data.sessions ?? []} snapshots={data.snapshots ?? []} reload={load} now={now} />}
       </div>
     </main>
   );
@@ -406,7 +407,7 @@ function InviteReady({ ready, onClose }: { ready: Ready; onClose: () => void }) 
   );
 }
 
-function Users({ users, sessions, reload, now }: { users: AdminUser[]; sessions: TeamSession[]; reload: () => void; now: number }) {
+function Users({ users, sessions, snapshots, reload, now }: { users: AdminUser[]; sessions: TeamSession[]; snapshots: DeviceSnapshot[]; reload: () => void; now: number }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [msg, setMsg] = useState("");
@@ -416,6 +417,12 @@ function Users({ users, sessions, reload, now }: { users: AdminUser[]; sessions:
   const deleted = users.filter((u) => u.deletedAt);
   const pending = active.filter((u) => u.joinedAt && !u.approvedAt);
   const field = "h-12 rounded-xl bg-fill px-4 text-[17px] outline-none focus:ring-2 focus:ring-accent";
+
+  const openApp = async (s: DeviceSnapshot) => {
+    const err = await enterView({ deviceId: s.deviceId, userName: s.userName, device: s.device, updatedAt: s.updatedAt });
+    if (err) return setMsg(err);
+    window.location.assign("/"); // full load: the app opens fresh with their data
+  };
 
   const approve = async (u: AdminUser) => {
     const r = await api("/api/admin/users", { method: "PATCH", body: JSON.stringify({ id: u.id, action: "approve" }) });
@@ -554,6 +561,22 @@ function Users({ users, sessions, reload, now }: { users: AdminUser[]; sessions:
                           ? "Invite expired: make a new link"
                           : `Invited ${day(u.invitedAt ?? u.createdAt)} · hasn't joined yet`}
                     </p>
+                    {u.approvedAt && (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {snapshots.filter((x) => x.userId === u.id).map((x) => (
+                          <button
+                            key={x.deviceId}
+                            onClick={() => void openApp(x)}
+                            className="tap flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-[16px] font-semibold text-white"
+                          >
+                            <Eye size={17} /> Open {u.name.split(" ")[0]}&apos;s app · {x.device} · {ago(x.updatedAt)}
+                          </button>
+                        ))}
+                        {!snapshots.some((x) => x.userId === u.id) && (
+                          <span className="text-[15px] text-label-3">Their app shows up here after they next open it.</span>
+                        )}
+                      </div>
+                    )}
                   </div>
                   {confirm !== u.id && (
                     <>

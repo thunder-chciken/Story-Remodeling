@@ -7,10 +7,11 @@ export const GET = handle(async (req) => {
   if (!(await isAdmin(req))) return json({ hasPasscode, signedIn: false });
   const before = Number(req.nextUrl.searchParams.get("before")) || undefined;
   const userId = req.nextUrl.searchParams.get("user") || undefined;
-  const [users, sessions, activity] = await Promise.all([
+  const [users, sessions, activity, snapshots] = await Promise.all([
     team().listUsers(true),
     team().listSessions(true),
     team().listActivity({ limit: 300, before, userId }),
+    team().listSnapshots(),
   ]);
   return json({
     hasPasscode,
@@ -21,5 +22,6 @@ export const GET = handle(async (req) => {
     })),
     sessions: sessions.map(({ tokenHash: _t, ...s }) => (void _t, s)),
     activity,
+    snapshots,
   });
 });

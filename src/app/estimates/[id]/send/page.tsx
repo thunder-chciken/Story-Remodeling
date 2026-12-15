@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { viewing } from "@/lib/team/view";
 import { useParams, useRouter } from "next/navigation";
 import { Download, Mail, MessageSquare, Share2, CheckCircle2, ExternalLink, Loader2 } from "lucide-react";
 import { useCustomer, useEstimate, useStore } from "@/lib/store";
@@ -81,6 +82,7 @@ export default function SendPage() {
 
   const sendEmail = async () => {
     if (!blob) return;
+    if (viewing()) return setToast({ kind: "err", text: "View only: you're looking at someone else's app, so nothing is sent." });
     setSending(true);
     try {
       const html = `<div style="font-family:-apple-system,Segoe UI,Arial,sans-serif;font-size:15px;line-height:1.5;color:#1c1c1e">${message

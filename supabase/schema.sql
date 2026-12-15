@@ -114,3 +114,17 @@ alter table team_users add column if not exists approved_at timestamptz;
 -- (invited_at check: a later new-password link must still need approval, so this never re-approves.)
 update team_users set approved_at = joined_at where approved_at is null and joined_at < '2026-12-14T20:07:00Z' and invited_at < '2026-12-14T20:07:00Z';
 notify pgrst, 'reload schema';
+
+-- Latest copy of each device's app data, so the admin can open a person's app (view only).
+create table if not exists team_snapshots (
+  device_id text primary key,
+  user_id text not null,
+  user_name text not null default '',
+  device text not null default '',
+  updated_at timestamptz not null default now(),
+  size integer not null default 0,
+  data jsonb not null
+);
+alter table team_snapshots enable row level security;
+grant select, insert, update, delete on public.team_snapshots to service_role;
+notify pgrst, 'reload schema';

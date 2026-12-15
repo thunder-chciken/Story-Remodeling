@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { NextRequest } from "next/server";
 import { getStore } from "@/lib/schedule/server/store";
-import type { ActivityEntry, TeamSession, TeamUser } from "./types";
+import type { ActivityEntry, DeviceSnapshot, TeamSession, TeamUser } from "./types";
 
 /**
  * Team accounts (invite-only, email + password) and the change log.
@@ -28,6 +28,9 @@ interface TeamStore {
   endSessions(filter: { id?: string; userId?: string }, reason: string): Promise<void>;
   addActivity(list: NewActivity[]): Promise<void>;
   listActivity(opts: { limit: number; before?: number; userId?: string }): Promise<ActivityEntry[]>;
+  putSnapshot(s: DeviceSnapshot, data: unknown): Promise<void>;
+  listSnapshots(): Promise<DeviceSnapshot[]>;
+  getSnapshot(deviceId: string): Promise<{ meta: DeviceSnapshot; data: unknown } | null>;
 }
 
 function supabaseTeam(url: string, key: string): TeamStore {
@@ -107,10 +110,27 @@ function supabaseTeam(url: string, key: string): TeamStore {
         device: r.device, place: r.place, action: r.action, target: r.target, detail: r.detail,
       }));
     },
+    async putSnapshot(s, data) {
+      ok(await db.from("team_snapshots").upsert({
+        device_id: s.deviceId, user_id: s.userId, user_name: s.userName, device: s.device, updated_at: s.updatedAt, size: s.size, data,
+      }));
+    },
+    async listSnapshots() {
+      type R = { device_id: string; user_id: string; user_name: string; device: string; updated_at: string; size: number };
+      const rows = (ok(await db.from("team_snapshots").select("device_id,user_id,user_name,device,updated_at,size").order("updated_at", { ascending: false })).data ?? []) as R[];
+      return rows.map((r) => ({ deviceId: r.device_id, userId: r.user_id, userName: r.user_name, device: r.device, updatedAt: r.updated_at, size: r.size }));
+    },
+    async getSnapshot(deviceId) {
+      type R = { device_id: string; user_id: string; user_name: string; device: string; updated_at: string; size: number; data: unknown };
+      const { data } = ok(await db.from("team_snapshots").select("*").eq("device_id", deviceId).maybeSingle());
+      if (!data) return null;
+      const r = data as R;
+      return { meta: { deviceId: r.device_id, userId: r.user_id, userName: r.user_name, device: r.device, updatedAt: r.updated_at, size: r.size }, data: r.data };
+    },
   };
 }
 
-type FileDb = { users: UserRow[]; sessions: SessionRow[]; activity: ActivityEntry[]; nextId: number };
+type FileDb = { users: UserRow[]; sessions: SessionRow[]; activity: ActivityEntry[]; nextId: number; snapshots?: (DeviceSnapshot & { data: unknown })[] };
 
 function fileTeam(): TeamStore {
   const file = path.join(process.cwd(), ".data", "team.json");
@@ -161,6 +181,20 @@ function fileTeam(): TeamStore {
         .activity.filter((a) => (!before || a.id < before) && (!userId || a.userId === userId))
         .sort((a, b) => b.id - a.id)
         .slice(0, limit);
+    },
+    async putSnapshot(s, data) {
+      const db = read();
+      db.snapshots = [...(db.snapshots ?? []).filter((x) => x.deviceId !== s.deviceId), { ...s, data }];
+      write(db);
+    },
+    async listSnapshots() {
+      return (read().snapshots ?? []).map(({ data: _d, ...m }) => (void _d, m)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    },
+    async getSnapshot(deviceId) {
+      const s = (read().snapshots ?? []).find((x) => x.deviceId === deviceId);
+      if (!s) return null;
+      const { data, ...meta } = s;
+      return { meta, data };
     },
   };
 }

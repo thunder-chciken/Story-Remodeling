@@ -3,6 +3,7 @@
 import { useStore } from "@/lib/store";
 import { MEASURES, type Estimate, type Line, type Measures, type PriceItem, type Section } from "@/lib/types";
 import { logActivity } from "./client";
+import { viewing } from "./view";
 
 type St = ReturnType<typeof useStore.getState>;
 type Desc = { action: string; target?: string; detail?: string; key?: string };
@@ -120,6 +121,7 @@ export function installTracking() {
     wrapped[name] = (...args: never[]) => {
       const before = useStore.getState();
       const result = (fn as (...a: never[]) => unknown)(...args);
+      if (viewing()) return result; // the admin looking at someone's app: nothing is saved or logged
       try {
         const d = describe(args as never, before, useStore.getState());
         if (d) logActivity({ action: d.action, target: d.target ?? "", detail: d.detail ?? "" }, d.key);

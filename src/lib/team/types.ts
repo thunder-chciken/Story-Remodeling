@@ -47,5 +47,15 @@ export interface ActivityEvent {
   detail: string;
 }
 
+/** The latest copy of one device's app data (estimates, customers, price book, settings). */
+export interface DeviceSnapshot {
+  deviceId: string;
+  userId: string;
+  userName: string;
+  device: string; // "iPad · Safari"
+  updatedAt: string;
+  size: number; // bytes
+}
+
 export const PASSWORD_MIN = 8;
 export const INVITE_DAYS = 7;
