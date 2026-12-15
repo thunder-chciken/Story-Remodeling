@@ -49,7 +49,7 @@ const rows: Row[] = [
   // Electrical
   ["elec-outlet", "Electrical", "Add GFCI outlet", "each", 185],
   ["elec-switch", "Electrical", "Add switch", "each", 145],
-  ["elec-can", "Electrical", "Add recessed can light", "each", 150],
+  ["elec-can", "Electrical", "Add recessed can light", "each", 200],
   ["elec-fixture", "Electrical", "Install light fixture", "each", 125],
   ["elec-fan", "Electrical", "Install new exhaust vent", "each", 0],
   ["elec-circuit", "Electrical", "New 20A circuit", "each", 450],
@@ -58,6 +58,7 @@ const rows: Row[] = [
   ["elec-lighted-mirror", "Electrical", "Lighted mirror", "each", 0],
   ["elec-lighted-niche", "Electrical", "Lighted niche", "each", 0],
   ["elec-lighted-vanity", "Electrical", "Lighted vanity", "each", 0],
+  ["elec-misc", "Electrical", "Miscellaneous electrical", "job", 0],
   // HVAC
   ["hvac-vent", "HVAC", "Relocate / add vent", "each", 325],
   ["hvac-hood", "HVAC", "Range hood ducting", "each", 550],
@@ -150,6 +151,8 @@ const rows: Row[] = [
   ["paint-ceiling-job", "Painting", "Paint ceiling", "job", 0],
   ["paint-trim-job", "Painting", "Paint trim", "job", 0],
   ["paint-doors-job", "Painting", "Paint doors", "job", 0],
+  ["paint-vanity-job", "Painting", "Paint or stain vanity", "job", 0],
+  ["paint-closet-job", "Painting", "Paint closet", "job", 0],
   // Exterior
   ["ext-body", "Exterior", "Paint siding / body", "sq ft", 2.25],
   ["ext-trim", "Exterior", "Paint exterior trim & fascia", "lin ft", 3.5],
@@ -212,8 +215,8 @@ const BATH_GROUPS: { name: string; itemIds: string[] }[] = [
     name: "Plumbing",
     itemIds: ["plumb-toilet-reset", "plumb-tub-freestanding", "plumb-tub-freestanding-deck", "plumb-valve", "plumb-diverter", "plumb-tub-wall", "plumb-angle-stop-each"],
   },
-  { name: "Electrical", itemIds: ["elec-can", "elec-fan", "elec-lighted-mirror", "elec-lighted-niche", "elec-heat", "elec-lighted-vanity"] },
-  { name: "Drywall & Painting", itemIds: ["dw-bath", "paint-walls-job", "paint-ceiling-job", "paint-trim-job", "paint-doors-job"] },
+  { name: "Electrical", itemIds: ["elec-can", "elec-fan", "elec-lighted-mirror", "elec-lighted-niche", "elec-heat", "elec-lighted-vanity", "elec-misc"] },
+  { name: "Drywall & Painting", itemIds: ["dw-bath", "paint-walls-job", "paint-ceiling-job", "paint-trim-job", "paint-doors-job", "paint-vanity-job", "paint-closet-job"] },
   { name: "Dumpster Rental", itemIds: ["clean-dumpster-sm", "clean-dumpster-md", "clean-dumpster-lg"] },
 ];
 
@@ -245,6 +248,12 @@ export const SEED_UPGRADES: { version: number; retired: string[]; ids: string[];
     version: 5, // owner's bathroom sheet: Bathroom Remodel shows exactly his list, under his headings
     retired: [],
     ids: BATH_GROUPS.flatMap((g) => g.itemIds),
+    templates: ["bathroom"],
+  },
+  {
+    version: 6, // owner's updated bathroom sheet: can lights $200, misc electrical, paint vanity, paint closet
+    retired: [],
+    ids: ["elec-can", "elec-misc", "paint-vanity-job", "paint-closet-job"],
     templates: ["bathroom"],
   },
 ];
