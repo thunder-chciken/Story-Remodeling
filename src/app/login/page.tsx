@@ -79,7 +79,7 @@ export default function LoginPage() {
     );
 
   return (
-    <AuthScreen title="Sign in" sub="This app is invite-only.">
+    <AuthScreen title="Story Estimates" sub="This app is invite-only.">
       <form onSubmit={submit} className="flex flex-col gap-3">
         <input
           aria-label="Email"

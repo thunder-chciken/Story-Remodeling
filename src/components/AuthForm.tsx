@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Eye, EyeOff, Lock } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 
 /** Shared look for the sign-in and invite pages: big fields, readable on a phone in the field. */
 export const authField =
@@ -11,9 +11,8 @@ export function AuthScreen({ title, sub, children }: { title: string; sub?: Reac
   return (
     <main className="pt-safe grid min-h-dvh place-items-center bg-bg px-5 py-10">
       <div className="w-full max-w-sm">
-        <div className="mx-auto mb-4 grid size-16 place-items-center rounded-2xl bg-accent text-white">
-          <Lock size={30} />
-        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/story-logo.png" alt="Story Remodeling & Restoration" width={480} height={432} className="mx-auto mb-3 h-auto w-[200px]" />
         <h1 className="mb-1 text-center text-[30px] font-bold">{title}</h1>
         {sub && <p className="mb-6 text-center text-[17px] text-label-2">{sub}</p>}
         {children}
