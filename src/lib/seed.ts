@@ -256,6 +256,11 @@ export const SEED_UPGRADES: { version: number; retired: string[]; ids: string[];
     ids: ["elec-can", "elec-misc", "paint-vanity-job", "paint-closet-job"],
     templates: ["bathroom"],
   },
+  {
+    version: 7, // no price changes: the company phone, email and website became defaults (filled in where blank)
+    retired: [],
+    ids: [],
+  },
 ];
 
 /** Bump (by adding to SEED_UPGRADES) when seed prices change so saved sample price books pick up the change. */
@@ -321,10 +326,10 @@ export const SEED_TEMPLATES: SectionTemplate[] = [
 export const DEFAULT_SETTINGS: Settings = {
   companyName: "Story Remodeling",
   tagline: "Kitchens · Baths · Painting · Remodeling",
-  phone: "",
-  email: "",
+  phone: "(918) 955-6234",
+  email: "jasonstory2001@yahoo.com",
   address: "",
-  website: "",
+  website: "storyremodeling.com",
   license: "",
   logoDataUrl: "",
   brandColor: "#0071e3",
@@ -340,4 +345,5 @@ export const DEFAULT_SETTINGS: Settings = {
   nextNumber: 1001,
   samplePrices: true,
   sendKey: "",
+  copyTo: "mattstory2011@gmail.com, jasonstory2001@yahoo.com",
 };

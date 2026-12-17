@@ -379,8 +379,10 @@ export const useStore = create<State>()(
         const settings = { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) };
         // The old default was black; move it to the new blue default.
         if (settings.brandColor?.toLowerCase() === "#1c1c1e") settings.brandColor = DEFAULT_SETTINGS.brandColor;
-        const merged = { ...current, ...p, settings };
         const saved = p.seedVersion ?? 1;
+        // Version 7 made the company's phone, email and website defaults; fill them in once where left blank.
+        if (saved < 7) for (const k of ["phone", "email", "website"] as const) if (!settings[k]?.trim()) settings[k] = DEFAULT_SETTINGS[k];
+        const merged = { ...current, ...p, settings };
         return saved < SEED_VERSION ? upgradeSeed(merged, saved) : merged;
       },
       partialize: (s) => ({

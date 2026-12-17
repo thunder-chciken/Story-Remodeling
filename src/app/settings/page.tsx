@@ -172,6 +172,13 @@ export default function SettingsPage() {
               placeholder="office@storyremodeling.com"
             />
             <Field
+              label="Copy emails to"
+              type="email"
+              value={settings.copyTo}
+              onChange={set("copyTo")}
+              placeholder="you@email.com, partner@email.com"
+            />
+            <Field
               label="Address"
               value={settings.address}
               onChange={set("address")}

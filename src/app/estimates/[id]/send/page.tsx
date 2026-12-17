@@ -27,6 +27,9 @@ export default function SendPage() {
   const [builtFor, setBuiltFor] = useState<PdfDetail | null>(null);
   const building = builtFor !== detail;
   const [to, setTo] = useState(customer?.email ?? "");
+  // Every estimate email also goes to these (Settings → Copy emails to).
+  const [copies, setCopies] = useState(settings.copyTo ?? "");
+  const ccList = copies.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
   const [phone, setPhone] = useState(customer?.phone ?? "");
   const firstName = (customer?.name ?? "").split(" ")[0] || "there";
   const [message, setMessage] = useState(
@@ -112,6 +115,7 @@ export default function SendPage() {
           subject: `Your estimate from ${settings.companyName} (#${est.number})`,
           html,
           text: message,
+          cc: ccList,
           filename,
           pdfBase64: await blobToBase64(blob),
           replyTo: settings.email || undefined,
@@ -120,7 +124,7 @@ export default function SendPage() {
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {
         logEvent(est.id, { kind: "email", to });
-        setToast({ kind: "ok", text: `Emailed to ${to}` });
+        setToast({ kind: "ok", text: `Emailed to ${to}${ccList.length ? ` + ${ccList.length} ${ccList.length === 1 ? "copy" : "copies"}` : ""}` });
       } else if (data.code === "not_configured") {
         // Fallback: share the PDF through the device (Mail, Messages, etc.)
         setToast({ kind: "err", text: "Email isn't set up on the server yet. Use Share to send it from this tablet." });
@@ -214,6 +218,7 @@ export default function SendPage() {
 
           <Group title="Email" className="lg:mx-4!">
             <Field label="To" type="email" inputMode="email" value={to} onChange={setTo} placeholder="customer@email.com" />
+            <Field label="Copies" type="email" inputMode="email" value={copies} onChange={setCopies} placeholder="you@email.com" />
             <TextArea value={message} onChange={setMessage} rows={6} />
           </Group>
           <div className="mx-4 mb-6 md:mx-8 lg:mx-4">

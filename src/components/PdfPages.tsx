@@ -43,8 +43,9 @@ export default function PdfPages({ blob }: { blob: Blob }) {
         el.replaceChildren(...drawn);
         setState("ok");
       } catch (e) {
+        if (cancelled) return; // a newer PDF replaced this one mid-draw
         console.error(e);
-        if (!cancelled) setState("err");
+        setState("err");
       }
     })();
     return () => {

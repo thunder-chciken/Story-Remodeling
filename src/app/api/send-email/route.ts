@@ -14,7 +14,7 @@ export async function POST(req: Request) {
     return Response.json({ ok: false, code: "unauthorized", error: "This device is not allowed to send email." }, { status: 401 });
   }
 
-  let body: { to?: string; subject?: string; html?: string; text?: string; filename?: string; pdfBase64?: string; replyTo?: string };
+  let body: { to?: string; cc?: string[]; subject?: string; html?: string; text?: string; filename?: string; pdfBase64?: string; replyTo?: string };
   try {
     body = await req.json();
   } catch {
@@ -22,6 +22,8 @@ export async function POST(req: Request) {
   }
   const to = (body.to ?? "").trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return Response.json({ ok: false, error: "Enter a valid email address." }, { status: 400 });
+  const cc = [...new Set((Array.isArray(body.cc) ? body.cc : []).map((x) => String(x).trim()).filter((x) => x && x.toLowerCase() !== to.toLowerCase()))];
+  if (cc.length > 5 || cc.some((x) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x))) return Response.json({ ok: false, error: "Check the Copies emails." }, { status: 400 });
   if (!body.pdfBase64 || body.pdfBase64.length > 4_000_000) return Response.json({ ok: false, error: "PDF missing or too large." }, { status: 400 });
 
   const res = await fetch("https://api.resend.com/emails", {
@@ -30,6 +32,7 @@ export async function POST(req: Request) {
     body: JSON.stringify({
       from,
       to: [to],
+      cc: cc.length ? cc : undefined,
       reply_to: body.replyTo || process.env.EMAIL_REPLY_TO || undefined,
       subject: (body.subject ?? "Your estimate").slice(0, 200),
       html: body.html,

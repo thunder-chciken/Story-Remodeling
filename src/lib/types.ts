@@ -221,4 +221,5 @@ export interface Settings {
   nextNumber: number;
   samplePrices: boolean; // true until the owner imports the real price list
   sendKey: string; // optional device key matching APP_SEND_KEY on the server
+  copyTo: string; // every estimate email is also sent to these addresses (comma-separated)
 }
