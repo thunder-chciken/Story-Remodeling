@@ -54,14 +54,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       {/* Tablet / desktop sidebar */}
       <aside className="pt-safe fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-sep bg-[#f9f9fb] md:flex">
         <div className="flex items-center gap-3 px-5 pt-7 pb-6">
-          {settings.logoDataUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={settings.logoDataUrl} alt="" className="h-10 w-10 rounded-xl object-contain" />
-          ) : (
-            <div className="grid size-10 place-items-center rounded-xl bg-accent text-[18px] font-bold text-white">
-              {settings.companyName.slice(0, 1)}
-            </div>
-          )}
+          {/* The Story logo for everyone, unless a different logo was uploaded in Settings */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={settings.logoDataUrl || "/story-logo.png"} alt="" className="size-12 shrink-0 object-contain" />
           <div className="min-w-0">
             <div className="truncate text-[17px] font-bold">{settings.companyName}</div>
             <div className="text-[13px] text-label-2">Estimates</div>
