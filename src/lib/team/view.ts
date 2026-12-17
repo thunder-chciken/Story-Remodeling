@@ -68,6 +68,8 @@ async function upload() {
   const user = useTeam.getState().user;
   if (viewing() || !user || user.id === "admin") return;
   const s = useStore.getState();
+  // An empty app (new device, nothing entered yet) never replaces a real copy.
+  if (!s.estimates.length && !s.customers.length) return;
   const data = { seedVersion: s.seedVersion, settings: { ...s.settings, sendKey: "" }, priceItems: s.priceItems, templates: s.templates, customers: s.customers, estimates: s.estimates };
   const body = JSON.stringify({ deviceId: deviceId(user.id), data });
   if (body === lastSent) return;
@@ -83,6 +85,33 @@ const soon = (ms = 15_000) => {
   clearTimeout(timer);
   timer = setTimeout(() => void upload(), ms);
 };
+
+/**
+ * This device has no estimates or customers yet (a new tablet, or the app opened at a new web
+ * address): load the person's newest copy from the server. Returns true when it did; the page
+ * then reloads so the saved data opens the normal way. Checked once per person per device.
+ */
+export async function restoreIfEmpty(): Promise<boolean> {
+  const user = useTeam.getState().user;
+  if (viewing() || !user || user.id === "admin") return false;
+  const s = useStore.getState();
+  if (s.estimates.length || s.customers.length) return false;
+  const flag = `sr_restore_checked_${user.id}`;
+  if (localStorage.getItem(flag)) return false;
+  try {
+    const r = await fetch("/api/team/snapshot", { cache: "no-store" });
+    if (r.status === 404) localStorage.setItem(flag, "none");
+    if (!r.ok) return false;
+    const { data } = (await r.json()) as { data: Record<string, unknown> & { settings?: object } };
+    const state = { ...data, settings: { ...(data.settings ?? {}), sendKey: s.settings.sendKey } };
+    localStorage.setItem("story-remodeling-v1", JSON.stringify({ state, version: 1 }));
+    localStorage.setItem(flag, new Date().toISOString());
+    window.location.reload();
+    return true;
+  } catch {
+    return false; // offline: try again next time the app opens
+  }
+}
 
 /** Start sending copies: once now, then 15 seconds after each change. */
 export function startCopies() {

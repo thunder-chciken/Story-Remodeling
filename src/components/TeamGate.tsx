@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Eye, X } from "lucide-react";
 import { flushActivity, goToLogin, ping } from "@/lib/team/client";
-import { applyView, exitView, startCopies, viewing, type Viewing } from "@/lib/team/view";
+import { applyView, exitView, restoreIfEmpty, startCopies, viewing, type Viewing } from "@/lib/team/view";
 
 /**
  * The app is invite-only: the server already sends signed-out visitors to /login. As the app
@@ -33,7 +33,10 @@ export default function TeamGate({ children }: { children: React.ReactNode }) {
           if (!live) return;
           if (err) return setViewError(err);
           setView(viewing());
-        } else startCopies();
+        } else {
+          if (await restoreIfEmpty()) return; // reloading with the person's work
+          startCopies();
+        }
         setReady(true);
       }
       void flushActivity();

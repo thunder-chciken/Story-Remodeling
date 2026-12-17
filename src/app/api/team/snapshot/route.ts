@@ -25,3 +25,19 @@ export const POST = handle(async (req) => {
   );
   return json({ ok: true });
 });
+
+/**
+ * The signed-in person's newest copy that has work in it, from any of their devices: { meta, data }.
+ * A device that opens the app empty (a new tablet, or the app at a new web address) loads it.
+ */
+export const GET = handle(async (req) => {
+  const me = await memberFromRequest(req);
+  if (!me) return json({ error: "signed-out" }, 401);
+  const mine = (await team().listSnapshots()).filter((s) => s.userId === me.user.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  for (const m of mine) {
+    const s = await team().getSnapshot(m.deviceId);
+    const d = s?.data as { estimates?: unknown[]; customers?: unknown[] } | undefined;
+    if (s && ((d?.estimates?.length ?? 0) > 0 || (d?.customers?.length ?? 0) > 0)) return json(s);
+  }
+  return json({ error: "missing" }, 404);
+});
