@@ -4,9 +4,26 @@ import { createElement } from "react";
 import type { Customer, Estimate, Settings } from "../types";
 import type { PdfDetail } from "./EstimatePDF";
 
+/** The Story Remodeling logo, used on the PDF when no logo was uploaded in Settings. */
+async function defaultLogo(): Promise<string> {
+  try {
+    const b = await fetch("/story-logo.png").then((r) => (r.ok ? r.blob() : null));
+    if (!b) return "";
+    return await new Promise((res) => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result));
+      fr.onerror = () => res("");
+      fr.readAsDataURL(b);
+    });
+  } catch {
+    return "";
+  }
+}
+
 /** Builds the estimate PDF in the browser. Loaded on demand so the main app stays light. */
 export async function makeEstimatePdf(est: Estimate, customer: Customer | undefined, settings: Settings, detail: PdfDetail): Promise<Blob> {
   const [{ pdf }, { EstimatePDF }] = await Promise.all([import("@react-pdf/renderer"), import("./EstimatePDF")]);
+  if (!settings.logoDataUrl) settings = { ...settings, logoDataUrl: await defaultLogo() };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const doc = createElement(EstimatePDF, { est, customer, settings, detail }) as any;
   return pdf(doc).toBlob();

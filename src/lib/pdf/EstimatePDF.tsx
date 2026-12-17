@@ -12,12 +12,11 @@ const SOFT = "#f5f5f7";
 
 const s = StyleSheet.create({
   page: { paddingTop: 40, paddingBottom: 56, paddingHorizontal: 44, fontSize: 9.5, color: INK, fontFamily: "Helvetica", lineHeight: 1.35 },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 22 },
-  logo: { width: 150, height: 60, objectFit: "contain", objectPositionX: 0 },
+  header: { alignItems: "center", marginBottom: 16 },
+  logo: { width: 130, height: 117, objectFit: "contain" },
   wordmark: { fontSize: 20, fontFamily: "Helvetica-Bold", lineHeight: 1.2 },
   tagline: { fontSize: 8.5, color: MUTED, marginTop: 2 },
-  company: { textAlign: "right", fontSize: 8.5, color: MUTED, lineHeight: 1.5 },
-  companyName: { fontSize: 10, fontFamily: "Helvetica-Bold", color: INK },
+  company: { textAlign: "center", fontSize: 8.5, color: MUTED, marginTop: 6 },
   titleRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", borderBottomWidth: 2, paddingBottom: 8, marginBottom: 14 },
   title: { fontSize: 26, fontFamily: "Helvetica-Bold", lineHeight: 1.2 },
   meta: { flexDirection: "row", gap: 18 },
@@ -68,25 +67,18 @@ export function EstimatePDF({ est, customer, settings, detail = "full" }: { est:
   return (
     <Document title={`Estimate ${est.number} - ${customer?.name ?? ""}`} author={settings.companyName} creator={settings.companyName}>
       <Page size="LETTER" style={s.page} wrap>
-        {/* Header */}
-        <View style={s.header} fixed={false}>
-          <View>
-            {settings.logoDataUrl ? (
-              // eslint-disable-next-line jsx-a11y/alt-text
-              <Image src={settings.logoDataUrl} style={s.logo} />
-            ) : (
-              <View>
-                <Text style={[s.wordmark, { color: brand }]}>{settings.companyName}</Text>
-                {settings.tagline ? <Text style={s.tagline}>{settings.tagline}</Text> : null}
-              </View>
-            )}
-          </View>
-          <View style={s.company}>
-            <Text style={s.companyName}>{settings.companyName}</Text>
-            {companyLines.map((l, i) => (
-              <Text key={i}>{l}</Text>
-            ))}
-          </View>
+        {/* Header: the logo centered on top, contact details under it */}
+        <View style={s.header}>
+          {settings.logoDataUrl ? (
+            // eslint-disable-next-line jsx-a11y/alt-text
+            <Image src={settings.logoDataUrl} style={s.logo} />
+          ) : (
+            <View style={{ alignItems: "center" }}>
+              <Text style={[s.wordmark, { color: brand }]}>{settings.companyName}</Text>
+              {settings.tagline ? <Text style={s.tagline}>{settings.tagline}</Text> : null}
+            </View>
+          )}
+          {companyLines.length ? <Text style={s.company}>{companyLines.join("   ·   ")}</Text> : null}
         </View>
 
         {/* Title + meta */}
