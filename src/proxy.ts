@@ -15,8 +15,17 @@ const OPEN_API = ["/api/auth/", "/api/admin/", "/api/schedule/cron", "/api/team/
 
 const under = (p: string, base: string) => p === base.replace(/\/$/, "") || p.startsWith(base.endsWith("/") ? base : `${base}/`);
 
+// The app's home is storyestimates.com. Pages opened at the old Vercel address go there, keeping the
+// path (so old invite links still work). Server routes stay put, so the alert timer and devices still
+// open at the old address keep working until they reload.
+const OLD_HOST = "story-remodeling.vercel.app";
+const HOME = "https://storyestimates.com";
+
 export async function proxy(req: NextRequest) {
   const p = req.nextUrl.pathname;
+
+  if (req.headers.get("host") === OLD_HOST && !p.startsWith("/api/"))
+    return NextResponse.redirect(new URL(p + req.nextUrl.search, HOME), 308);
 
   if (p.startsWith("/api/")) {
     if (OPEN_API.some((b) => under(p, b))) return NextResponse.next();
