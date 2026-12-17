@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { viewing } from "@/lib/team/view";
 import { useParams, useRouter } from "next/navigation";
-import { Download, Mail, MessageSquare, Share2, CheckCircle2, ExternalLink, Loader2 } from "lucide-react";
+import { Download, Mail, MessageSquare, Share2, CheckCircle2, Loader2, Maximize2, Pencil, Send } from "lucide-react";
+import PdfPages from "@/components/PdfPages";
 import { useCustomer, useEstimate, useStore } from "@/lib/store";
 import { estimateTotals, money } from "@/lib/calc";
 import { blobToBase64, makeEstimatePdf, pdfFileName } from "@/lib/pdf/make";
@@ -32,6 +33,8 @@ export default function SendPage() {
     `Hi ${firstName},\n\nThank you for having us out. Your estimate from ${settings.companyName} is attached. Take a look and let us know if you have any questions — we're happy to walk through it with you.\n\nThank you,\n${settings.companyName}${settings.phone ? `\n${settings.phone}` : ""}`,
   );
   const [sending, setSending] = useState(false);
+  // The PDF pops up first, full screen; "Looks good, send" closes it and leaves the send options.
+  const [previewOpen, setPreviewOpen] = useState(true);
   const [toast, setToast] = useState<Toast>(null);
 
   // Build the PDF whenever the detail level changes; edits happen on the estimate screen.
@@ -65,6 +68,18 @@ export default function SendPage() {
     const t = setTimeout(() => setToast(null), 4500);
     return () => clearTimeout(t);
   }, [toast]);
+
+  useEffect(() => {
+    if (!previewOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setPreviewOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [previewOpen]);
 
   if (!est) return null;
   const totals = estimateTotals(est, settings);
@@ -145,6 +160,31 @@ export default function SendPage() {
   };
 
   const done = est.events.length > 0;
+  const spinner = (
+    <div className="grid h-[50dvh] place-items-center">
+      <Loader2 className="animate-spin text-label-3" size={32} />
+    </div>
+  );
+  const detailToggle = (
+    <div className="flex shrink-0 rounded-xl bg-[#e3e3e8] p-0.5" role="tablist" aria-label="PDF detail">
+      {(
+        [
+          ["full", "Itemized"],
+          ["summary", "No unit prices"],
+        ] as const
+      ).map(([k, label]) => (
+        <button
+          key={k}
+          onClick={() => setDetail(k)}
+          aria-selected={detail === k}
+          role="tab"
+          className={`rounded-[10px] px-3 py-1.5 text-[14px] font-semibold ${detail === k ? "bg-card shadow-sm" : "text-label-2"}`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <main className="min-h-dvh pb-16">
@@ -154,37 +194,13 @@ export default function SendPage() {
         {/* Preview */}
         <div className="px-4 pt-4 md:px-8 lg:pr-2">
           <div className="mb-3 flex items-center justify-between gap-3">
-            <div className="flex rounded-xl bg-[#e3e3e8] p-0.5" role="tablist" aria-label="PDF detail">
-              {(
-                [
-                  ["full", "Itemized"],
-                  ["summary", "No unit prices"],
-                ] as const
-              ).map(([k, label]) => (
-                <button
-                  key={k}
-                  onClick={() => setDetail(k)}
-                  aria-selected={detail === k}
-                  role="tab"
-                  className={`rounded-[10px] px-3 py-1.5 text-[14px] font-semibold ${detail === k ? "bg-card shadow-sm" : "text-label-2"}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {url && (
-              <a href={url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[15px] text-blue">
-                Open <ExternalLink size={15} />
-              </a>
-            )}
+            {detailToggle}
+            <button onClick={() => setPreviewOpen(true)} className="tap flex items-center gap-1.5 text-[15px] font-semibold text-blue">
+              <Maximize2 size={16} /> Full screen
+            </button>
           </div>
-          <div className="relative overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-sep">
-            {building && (
-              <div className="absolute inset-0 z-10 grid place-items-center bg-card/80">
-                <Loader2 className="animate-spin text-label-3" size={32} />
-              </div>
-            )}
-            {url ? <iframe src={url} title="Estimate PDF" className="h-[60dvh] w-full lg:h-[calc(100dvh-9rem)]" /> : <div className="h-[60dvh]" />}
+          <div className="max-h-[70dvh] overflow-y-auto rounded-2xl bg-[#e3e3e8] p-3 lg:max-h-[calc(100dvh-9rem)]">
+            {blob && !building && !previewOpen ? <PdfPages key={url} blob={blob} /> : spinner}
           </div>
         </div>
 
@@ -242,6 +258,36 @@ export default function SendPage() {
           </div>
         </div>
       </div>
+
+      {previewOpen && (
+        <div className="fixed inset-0 z-50 flex flex-col bg-[#3a3a3c]" role="dialog" aria-modal="true" aria-label="Estimate preview">
+          <div className="pt-safe bg-bg shadow-sm">
+            <div className="mx-auto flex max-w-[860px] items-center gap-3 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <div className="text-[20px] font-bold">Preview</div>
+                <div className="truncate text-[14px] text-label-2">
+                  Estimate #{est.number}
+                  {customer?.name ? ` · ${customer.name}` : ""} · {money(totals.total)}
+                </div>
+              </div>
+              {detailToggle}
+            </div>
+          </div>
+          <div className="flex-1 overflow-y-auto px-3 py-4">
+            <div className="mx-auto max-w-[820px]">{blob && !building ? <PdfPages key={url} blob={blob} /> : spinner}</div>
+          </div>
+          <div className="pb-safe bg-bg shadow-[0_-1px_0_rgba(0,0,0,0.08)]">
+            <div className="mx-auto grid max-w-[820px] grid-cols-2 gap-3 px-4 py-3">
+              <Button variant="secondary" onClick={() => router.push(`/estimates/${est.id}`)}>
+                <Pencil size={19} /> Make changes
+              </Button>
+              <Button onClick={() => setPreviewOpen(false)} disabled={!blob || building}>
+                <Send size={19} /> Looks good, send
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {toast && (
         <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4" role="status">
