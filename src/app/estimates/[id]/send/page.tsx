@@ -39,6 +39,8 @@ export default function SendPage() {
   // The PDF pops up first, full screen; "Looks good, send" closes it and leaves the send options.
   const [previewOpen, setPreviewOpen] = useState(true);
   const [toast, setToast] = useState<Toast>(null);
+  // Shown after an email goes out: who it went to and when.
+  const [sent, setSent] = useState<{ to: string; cc: string[]; at: Date } | null>(null);
 
   // Build the PDF whenever the detail level changes; edits happen on the estimate screen.
   useEffect(() => {
@@ -124,7 +126,7 @@ export default function SendPage() {
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {
         logEvent(est.id, { kind: "email", to });
-        setToast({ kind: "ok", text: `Emailed to ${to}${ccList.length ? ` + ${ccList.length} ${ccList.length === 1 ? "copy" : "copies"}` : ""}` });
+        setSent({ to, cc: ccList.filter((x) => x.toLowerCase() !== to.toLowerCase()), at: new Date() });
       } else if (data.code === "not_configured") {
         // Fallback: share the PDF through the device (Mail, Messages, etc.)
         setToast({ kind: "err", text: "Email isn't set up on the server yet. Use Share to send it from this tablet." });
@@ -288,6 +290,35 @@ export default function SendPage() {
               </Button>
               <Button onClick={() => setPreviewOpen(false)} disabled={!blob || building}>
                 <Send size={19} /> Looks good, send
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {sent && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Email sent">
+          <div className="animate-fade w-full max-w-[420px] rounded-2xl bg-white p-6 text-center shadow-2xl">
+            <CheckCircle2 size={64} className="mx-auto text-[#248a3d]" aria-hidden />
+            <h2 className="mt-3 text-[26px] font-bold">Email sent</h2>
+            <p className="mt-1 text-[17px] text-label-2">
+              Estimate #{est.number} · {money(totals.total)} ·{" "}
+              {sent.at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+            </p>
+            <div className="mt-5 space-y-2 rounded-xl bg-[#f2f2f7] p-4 text-left text-[16px]">
+              <p>
+                <span className="font-semibold">To:</span> {sent.to}
+              </p>
+              {sent.cc.length ? (
+                <p>
+                  <span className="font-semibold">Copies:</span> {sent.cc.join(", ")}
+                </p>
+              ) : null}
+            </div>
+            <div className="mt-6 grid gap-3">
+              <Button onClick={() => router.push(`/estimates/${est.id}`)}>Done</Button>
+              <Button variant="secondary" onClick={() => setSent(null)}>
+                Stay on this page
               </Button>
             </div>
           </div>
