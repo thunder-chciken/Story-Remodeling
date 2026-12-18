@@ -79,7 +79,7 @@ export default function LoginPage() {
     );
 
   return (
-    <AuthScreen title="Story Estimates" sub="This app is invite-only.">
+    <AuthScreen title="Story Estimates" sub="Sign in with your email and password.">
       <form onSubmit={submit} className="flex flex-col gap-3">
         <input
           aria-label="Email"
@@ -97,7 +97,17 @@ export default function LoginPage() {
         <AuthError>{msg}</AuthError>
         <AuthButton disabled={busy || !email.trim() || !password}>{busy ? "Signing in…" : "Sign in"}</AuthButton>
       </form>
-      <p className="mt-6 text-center text-[16px] text-label-2">No account? You need an invite email from the owner. Forgot your password? Ask for a new link.</p>
+      <div className="mt-6 flex flex-col gap-3 text-center text-[16px] text-label-2">
+        <p>
+          <b className="text-label">Been here before?</b> Your account still works. Use the same email and password.
+        </p>
+        <p>
+          <b className="text-label">Forgot your password?</b> Ask the owner for a new link.
+        </p>
+        <p>
+          <b className="text-label">New here?</b> You need an invite email from the owner.
+        </p>
+      </div>
       <Link href="/admin" className="mt-6 block text-center text-[16px] text-blue">
         Admin
       </Link>
