@@ -2,6 +2,34 @@ import { Document, Page, Text, View, Image, StyleSheet } from "@react-pdf/render
 import type { Customer, Estimate, Settings } from "../types";
 import { estimateTotals, lineTotal, money, qtyLabel, sectionTotals, tradeTotals } from "../calc";
 import { MEASURES, TRADES } from "../types";
+import type { Trade } from "../types";
+
+/** Each trade heading gets its own color so customers can find Plumbing, Painting and so on at a glance. */
+const TRADE_COLORS: Record<Trade, string> = {
+  Demolition: "#c62828",
+  "Framing & Carpentry": "#b7791f",
+  Plumbing: "#0277bd",
+  Electrical: "#c77700",
+  HVAC: "#00838f",
+  "Insulation & Drywall": "#6d6d72",
+  Tile: "#5e35b1",
+  Flooring: "#8d6e63",
+  "Cabinets & Countertops": "#2e7d32",
+  "Fixtures & Hardware": "#546e7a",
+  "Doors, Trim & Windows": "#ad1457",
+  Painting: "#d84315",
+  Exterior: "#558b2f",
+  "Cleanup & Disposal": "#455a64",
+  "Permits & Fees": "#37474f",
+  Other: "#616161",
+};
+
+/** The color mixed with white, for the heading's light background. */
+function tint(hex: string, keep = 0.12) {
+  const n = parseInt(hex.slice(1), 16);
+  const mix = (c: number) => Math.round(255 - (255 - c) * keep);
+  return `rgb(${mix((n >> 16) & 255)}, ${mix((n >> 8) & 255)}, ${mix(n & 255)})`;
+}
 
 export type PdfDetail = "full" | "summary";
 
@@ -29,8 +57,8 @@ const s = StyleSheet.create({
   section: { marginBottom: 14 },
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 6, paddingHorizontal: 8, borderRadius: 4, color: "#fff" },
   sectionName: { fontSize: 11.5, fontFamily: "Helvetica-Bold" },
-  tradeHead: { flexDirection: "row", justifyContent: "space-between", marginTop: 7, paddingHorizontal: 8, paddingBottom: 2, borderBottomWidth: 0.6, borderBottomColor: LINE },
-  tradeName: { fontSize: 8.5, fontFamily: "Helvetica-Bold", color: MUTED, textTransform: "uppercase", letterSpacing: 0.5 },
+  tradeHead: { flexDirection: "row", justifyContent: "space-between", marginTop: 8, paddingVertical: 3, paddingHorizontal: 6, borderLeftWidth: 3, borderRadius: 2 },
+  tradeName: { fontSize: 8.5, fontFamily: "Helvetica-Bold", textTransform: "uppercase", letterSpacing: 0.5 },
   row: { flexDirection: "row", paddingVertical: 3.5, paddingHorizontal: 8, borderBottomWidth: 0.4, borderBottomColor: LINE },
   cItem: { flex: 1, paddingRight: 8 },
   cQty: { width: 64, textAlign: "right" },
@@ -145,9 +173,9 @@ export function EstimatePDF({ est, customer, settings, detail = "full" }: { est:
               )}
               {TRADES.filter((t) => byTrade.has(t)).map((trade) => (
                 <View key={trade} wrap>
-                  <View style={s.tradeHead} wrap={false} minPresenceAhead={20}>
-                    <Text style={s.tradeName}>{trade}</Text>
-                    {detail === "summary" ? <Text style={s.tradeName}>{money(byTrade.get(trade)!.total)}</Text> : null}
+                  <View style={[s.tradeHead, { backgroundColor: tint(TRADE_COLORS[trade]), borderLeftColor: TRADE_COLORS[trade] }]} wrap={false} minPresenceAhead={20}>
+                    <Text style={[s.tradeName, { color: TRADE_COLORS[trade] }]}>{trade}</Text>
+                    {detail === "summary" ? <Text style={[s.tradeName, { color: TRADE_COLORS[trade] }]}>{money(byTrade.get(trade)!.total)}</Text> : null}
                   </View>
                   {lines
                     .filter((l) => l.trade === trade)
