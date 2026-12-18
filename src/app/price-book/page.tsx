@@ -95,7 +95,7 @@ export default function PriceBookPage() {
         <div className="mx-4 mb-4 flex gap-3 rounded-2xl bg-orange/10 p-4 text-[15px] text-[#8a4b00] md:mx-8">
           <AlertTriangle size={22} className="shrink-0" />
           <div>
-            <b>These are sample prices.</b> Import your real price list (save your spreadsheet as CSV with columns Trade, Name, Unit, Price), or edit items one at a time.
+            <b>Pricing:</b> some of these are real prices and some are still samples. Import your full price list (save your spreadsheet as CSV with columns Trade, Name, Unit, Price), or edit items one at a time.
             <button onClick={() => updateSettings({ samplePrices: false })} className="ml-1 font-semibold underline">
               Hide this
             </button>

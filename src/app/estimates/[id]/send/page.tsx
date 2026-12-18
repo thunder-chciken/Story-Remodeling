@@ -19,6 +19,7 @@ export default function SendPage() {
   const est = useEstimate(id);
   const customer = useCustomer(est?.customerId);
   const settings = useStore((s) => s.settings);
+  const templates = useStore((s) => s.templates);
   const logEvent = useStore((s) => s.logEvent);
 
   const [detail, setDetail] = useState<PdfDetail>("full");
@@ -46,7 +47,7 @@ export default function SendPage() {
   useEffect(() => {
     if (!est) return;
     let cancelled = false;
-    makeEstimatePdf(est, customer, settings, detail)
+    makeEstimatePdf(est, customer, settings, detail, templates)
       .then((b) => {
         if (cancelled) return;
         setBlob(b);

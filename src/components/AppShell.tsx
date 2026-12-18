@@ -83,7 +83,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <div className="mt-auto flex flex-col gap-2 px-3 pb-6">
           {settings.samplePrices && (
             <Link href="/price-book" className="rounded-xl bg-orange/10 p-3 text-[13px] text-[#b25e00]">
-              <b>Sample prices.</b> Import your real price list in Price Book.
+              <b>Pricing.</b> Some prices are still samples. Update them in Price Book.
             </Link>
           )}
           {me && (

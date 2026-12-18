@@ -1,6 +1,6 @@
 import { Document, Page, Text, View, Image, StyleSheet } from "@react-pdf/renderer";
-import type { Customer, Estimate, Settings } from "../types";
-import { estimateTotals, lineTotal, money, qtyLabel, sectionTotals, tradeTotals } from "../calc";
+import type { Customer, Estimate, Line, Section, SectionTemplate, Settings } from "../types";
+import { estimateTotals, lineTotal, money, qtyLabel, sectionTotals } from "../calc";
 import { MEASURES, TRADES } from "../types";
 import type { Trade } from "../types";
 
@@ -23,6 +23,34 @@ const TRADE_COLORS: Record<Trade, string> = {
   "Permits & Fees": "#37474f",
   Other: "#616161",
 };
+
+/** Colors for the owner's own headings that aren't a trade name. */
+const HEADING_COLORS: Record<string, string> = {
+  "Shower & Tub Options": TRADE_COLORS.Tile,
+  "Vanity & Top": TRADE_COLORS["Cabinets & Countertops"],
+  "Drywall & Painting": TRADE_COLORS.Painting,
+  "Dumpster Rental": TRADE_COLORS["Cleanup & Disposal"],
+};
+
+type Heading = { name: string; color: string; lines: Line[] };
+
+/**
+ * The headings a section prints under, in order: the template's own headings (e.g. Jason's bathroom list),
+ * then a trade heading for anything added from the price book that isn't under one of them.
+ */
+function sectionHeadings(sec: Section, tpl: SectionTemplate | undefined): Heading[] {
+  const groups = tpl?.groups ?? [];
+  const keyOf = (l: Line) => groups.find((g) => (l.priceItemId && g.itemIds.includes(l.priceItemId)) || (l.group && g.name === l.group))?.name ?? l.trade;
+  const order = [...groups.map((g) => g.name), ...TRADES.filter((t) => !groups.some((g) => g.name === t))];
+  const lines = sec.lines.filter((l) => l.qty > 0);
+  return order
+    .map((name) => {
+      const list = lines.filter((l) => keyOf(l) === name);
+      const color = HEADING_COLORS[name] ?? TRADE_COLORS[name as Trade] ?? TRADE_COLORS[list[0]?.trade ?? "Other"] ?? TRADE_COLORS.Other;
+      return { name, color, lines: list };
+    })
+    .filter((h) => h.lines.length);
+}
 
 /** The color mixed with white, for the heading's light background. */
 function tint(hex: string, keep = 0.12) {
@@ -85,12 +113,24 @@ function fmtDate(d: Date) {
   return d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 }
 
-export function EstimatePDF({ est, customer, settings, detail = "full" }: { est: Estimate; customer?: Customer; settings: Settings; detail?: PdfDetail }) {
+export function EstimatePDF({
+  est,
+  customer,
+  settings,
+  detail = "full",
+  templates = [],
+}: {
+  est: Estimate;
+  customer?: Customer;
+  settings: Settings;
+  detail?: PdfDetail;
+  templates?: SectionTemplate[];
+}) {
   const brand = settings.brandColor || INK;
   const totals = estimateTotals(est, settings);
   const created = new Date(est.createdAt);
   const valid = new Date(created.getTime() + settings.validDays * 86400000);
-  const companyLines = [settings.address, settings.phone, settings.email, settings.website, settings.license && `License ${settings.license}`].filter(Boolean);
+  const companyLines = [settings.address, settings.phone, settings.email, settings.website].filter(Boolean);
 
   return (
     <Document title={`Estimate ${est.number} - ${customer?.name ?? ""}`} author={settings.companyName} creator={settings.companyName}>
@@ -148,7 +188,7 @@ export function EstimatePDF({ est, customer, settings, detail = "full" }: { est:
         {/* Sections */}
         {est.sections.map((sec, i) => {
           const st = sectionTotals(sec);
-          const byTrade = tradeTotals(sec);
+          const headings = sectionHeadings(sec, templates.find((t) => t.id === sec.templateId));
           const lines = sec.lines.filter((l) => l.qty > 0);
           if (!lines.length && !sec.notes) return null;
           return (
@@ -171,15 +211,15 @@ export function EstimatePDF({ est, customer, settings, detail = "full" }: { est:
                   <Text style={s.cAmt}>Amount</Text>
                 </View>
               )}
-              {TRADES.filter((t) => byTrade.has(t)).map((trade) => (
-                <View key={trade} wrap>
-                  <View style={[s.tradeHead, { backgroundColor: tint(TRADE_COLORS[trade]), borderLeftColor: TRADE_COLORS[trade] }]} wrap={false} minPresenceAhead={20}>
-                    <Text style={[s.tradeName, { color: TRADE_COLORS[trade] }]}>{trade}</Text>
-                    {detail === "summary" ? <Text style={[s.tradeName, { color: TRADE_COLORS[trade] }]}>{money(byTrade.get(trade)!.total)}</Text> : null}
+              {headings.map((h) => (
+                <View key={h.name} wrap>
+                  <View style={[s.tradeHead, { backgroundColor: tint(h.color), borderLeftColor: h.color }]} wrap={false} minPresenceAhead={20}>
+                    <Text style={[s.tradeName, { color: h.color }]}>{h.name}</Text>
+                    {detail === "summary" ? (
+                      <Text style={[s.tradeName, { color: h.color }]}>{money(h.lines.reduce((a, l) => a + lineTotal(l), 0))}</Text>
+                    ) : null}
                   </View>
-                  {lines
-                    .filter((l) => l.trade === trade)
-                    .map((l) => (
+                  {h.lines.map((l) => (
                       <View key={l.id} style={s.row} wrap={false}>
                         <Text style={s.cItem}>{l.name}</Text>
                         {detail === "full" ? (

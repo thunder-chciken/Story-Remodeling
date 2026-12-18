@@ -190,12 +190,6 @@ export default function SettingsPage() {
               onChange={set("website")}
               placeholder="storyremodeling.com"
             />
-            <Field
-              label="License #"
-              value={settings.license}
-              onChange={set("license")}
-              placeholder="Optional"
-            />
             <label className="flex items-center gap-3 px-4 py-2.5">
               <span className="w-28 shrink-0 text-[17px]">Brand color</span>
               <input

@@ -211,7 +211,6 @@ export interface Settings {
   email: string;
   address: string;
   website: string;
-  license: string;
   logoDataUrl: string;
   brandColor: string;
   taxRatePct: number; // applied to taxable lines

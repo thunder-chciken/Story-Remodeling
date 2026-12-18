@@ -330,7 +330,6 @@ export const DEFAULT_SETTINGS: Settings = {
   email: "jasonstory2001@yahoo.com",
   address: "",
   website: "storyremodeling.com",
-  license: "",
   logoDataUrl: "",
   brandColor: "#0071e3",
   taxRatePct: 0,
