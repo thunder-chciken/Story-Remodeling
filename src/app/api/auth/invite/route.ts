@@ -13,9 +13,10 @@ export const GET = handle(async (req) => {
 });
 
 /**
- * Create the account (or a new password) from the link: { t, password }. Whoever uses a link still
- * can't get in until the admin approves it, so a forwarded or stolen link is useless on its own.
- * (Used on a device already unlocked with the admin passcode, it counts as approved.)
+ * Create the account (or a new password) from the link: { t, password }. A new person can't get in
+ * until the admin approves them. Someone the admin already approved stays approved when they set a
+ * new password, so a new-password link lets its holder straight in: send it only to their own email.
+ * (Used on a device already unlocked with the admin passcode, any link counts as approved.)
  */
 export const POST = handle(async (req) => {
   const { t, password } = (await req.json()) as { t?: string; password?: string };
@@ -26,7 +27,7 @@ export const POST = handle(async (req) => {
 
   const reset = !!u.joinedAt;
   const now = new Date().toISOString();
-  const approvedAt = (await isAdmin(req)) ? now : null;
+  const approvedAt = (await isAdmin(req)) ? now : reset ? (u.approvedAt ?? null) : null;
   const user = { ...u, passwordHash: hashSecret(password), inviteHash: null, inviteExpiresAt: null, joinedAt: u.joinedAt ?? now, approvedAt };
   await team().putUser(user);
   // A new password signs out every other device that used the old one.

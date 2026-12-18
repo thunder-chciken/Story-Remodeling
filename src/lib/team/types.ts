@@ -6,7 +6,7 @@ export interface TeamUser {
   createdAt: string;
   /** When they opened their invite and created a password (null = invite not used yet). */
   joinedAt?: string | null;
-  /** When the admin approved the account. Using any invite / new-password link clears it again. */
+  /** When the admin approved the account. A new-password link keeps it; new people start without it. */
   approvedAt?: string | null;
   /** When the latest invite / new-password link was made, and when it stops working. */
   invitedAt?: string | null;

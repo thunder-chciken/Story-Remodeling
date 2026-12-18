@@ -384,7 +384,10 @@ function InviteReady({ ready, onClose }: { ready: Ready; onClose: () => void }) 
         <Mail size={22} className="text-accent" /> {reset ? "New-password link" : "Invite"} ready for {ready.user.name}
       </h2>
       <p className="mb-4 text-[16px] text-label-2">
-        Tap <b>Open in Gmail</b>, check it, then tap Send. It goes to <b>{ready.user.email}</b>. The link works once and expires in {INVITE_DAYS} days. Once it&apos;s used, you approve the account here before they can get in.
+        Tap <b>Open in Gmail</b>, check it, then tap Send. It goes to <b>{ready.user.email}</b>. The link works once and expires in {INVITE_DAYS} days. {" "}
+        {reset && ready.user.approvedAt
+          ? "Once they set a new password, they're signed in. You don't need to approve them again."
+          : "Once it's used, you approve the account here before they can get in."}
       </p>
       <div className="flex flex-wrap gap-3">
         <a href={gmailUrl(ready, company)} target="_blank" rel="noopener noreferrer" className="tap flex h-12 items-center gap-2 rounded-xl bg-accent px-5 text-[17px] font-semibold text-white">
