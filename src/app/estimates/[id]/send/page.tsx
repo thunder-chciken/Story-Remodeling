@@ -5,6 +5,7 @@ import { viewing } from "@/lib/team/view";
 import { useParams, useRouter } from "next/navigation";
 import { Download, Mail, MessageSquare, Share2, CheckCircle2, Loader2, Maximize2, Pencil, Send } from "lucide-react";
 import PdfPages from "@/components/PdfPages";
+import { scheduleFollowUp } from "@/lib/schedule/followup";
 import { useCustomer, useEstimate, useStore } from "@/lib/store";
 import { estimateTotals, money } from "@/lib/calc";
 import { blobToBase64, makeEstimatePdf, pdfFileName } from "@/lib/pdf/make";
@@ -128,6 +129,16 @@ export default function SendPage() {
       if (res.ok && data.ok) {
         logEvent(est.id, { kind: "email", to });
         setSent({ to, cc: ccList.filter((x) => x.toLowerCase() !== to.toLowerCase()), at: new Date() });
+        // A 3-day follow-up on the Schedule that also emails Matt and Jason (Settings → Copy emails to).
+        const remindTo = (settings.copyTo ?? "").split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
+        scheduleFollowUp({
+          estimateId: est.id,
+          number: est.number,
+          customerName: customer?.name ?? "",
+          phone: customer?.phone,
+          total: money(totals.total),
+          remindTo: remindTo.length ? remindTo : ccList,
+        }).catch(() => {});
       } else if (data.code === "not_configured") {
         // Fallback: share the PDF through the device (Mail, Messages, etc.)
         setToast({ kind: "err", text: "Email isn't set up on the server yet. Use Share to send it from this tablet." });

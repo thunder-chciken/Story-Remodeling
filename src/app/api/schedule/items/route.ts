@@ -10,6 +10,13 @@ export const POST = handle(async (req) => {
   i.alerts = (i.alerts ?? [])
     .filter((n) => Number.isFinite(n) && n >= 0)
     .slice(0, 6);
+  // Reminder emails go only to a few valid addresses.
+  i.remindTo = Array.isArray(i.remindTo)
+    ? [...new Set(i.remindTo.map((x) => String(x).trim().toLowerCase()))]
+        .filter((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x))
+        .slice(0, 5)
+    : undefined;
+  if (!i.remindTo?.length) delete i.remindTo;
   i.updatedAt = new Date().toISOString();
   await getStore().putItem(i);
   return json(i);

@@ -1,6 +1,7 @@
 import "server-only";
 import type { Store } from "./store";
 import { pushAll, type PushPayload } from "./push";
+import { emailFollowUp } from "./email";
 import { staleLevel } from "../types";
 import type { Customer, Item, Settings } from "../types";
 
@@ -76,10 +77,16 @@ export async function runReminders(store: Store, now = Date.now()) {
   const { date: today, hour } = localParts(now, tz);
   const quiet = inQuiet(hour, s);
   const out: PushPayload[] = [];
+  let emailed = 0;
 
   for (const it of items) {
     if (it.done) continue;
     const due = Date.parse(it.at);
+
+    // Estimate follow-ups also go out by email, once, when they come due.
+    if (it.remindTo?.length && now >= due && (await store.claim(`e:${it.id}:${it.at}`, KEEP))) {
+      if (await emailFollowUp(it)) emailed++;
+    }
     const who = it.customerId ? byId.get(it.customerId) : undefined;
     const saved = Date.parse(it.updatedAt) - MIN;
 
@@ -181,5 +188,5 @@ export async function runReminders(store: Store, now = Date.now()) {
       : out;
   let sent = 0;
   for (const p of batch) sent += (await pushAll(store, p)).sent;
-  return { alerts: out.length, delivered: sent };
+  return { alerts: out.length, delivered: sent, emailed };
 }

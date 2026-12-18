@@ -9,6 +9,8 @@ import SectionEditor, { reviewedCount, sectionBuckets } from "@/components/Secti
 import SectionIcon from "@/components/SectionIcon";
 import TotalBar from "@/components/TotalBar";
 import EstimatePhotos from "@/components/EstimatePhotos";
+import { closeFollowUps } from "@/lib/schedule/followup";
+import { viewing } from "@/lib/team/view";
 import { Button, Field, Group, Sheet, StatusPill, TextArea } from "@/components/ui";
 
 export default function EstimateWorkspace() {
@@ -267,7 +269,11 @@ export default function EstimateWorkspace() {
             {(["draft", "sent", "approved", "declined"] as const).map((s) => (
               <button
                 key={s}
-                onClick={() => updateEstimate(est.id, { status: s })}
+                onClick={() => {
+                  updateEstimate(est.id, { status: s });
+                  // Approved or declined: no more follow-up reminders for it.
+                  if ((s === "approved" || s === "declined") && !viewing()) closeFollowUps(est.id).catch(() => {});
+                }}
                 className={`rounded-xl py-2.5 text-[14px] font-semibold capitalize ${est.status === s ? "bg-accent text-white" : "bg-fill text-label-2"}`}
               >
                 {s}

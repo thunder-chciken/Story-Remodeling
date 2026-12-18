@@ -46,6 +46,10 @@ export type SchedItem = {
   updatedAt: string;
   /** Minutes before `at` to send a phone alert. 0 = right on time. */
   alerts: number[];
+  /** Set on the follow-up made when an estimate is emailed. */
+  estimateId?: string;
+  /** Who gets a reminder email when this comes due (estimate follow-ups). */
+  remindTo?: string[];
 };
 
 export type SchedSettings = {
